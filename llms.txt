@@ -18,4 +18,4 @@
 - Casos de uso: plano de ação, página de vendas e estratégia de conteúdo.
 
 ## Páginas
-- [EsteirAI](https://pietroemiliano.github.io/esteiraai/): aplicativo e página de vendas.
+- [EsteirAI](https://esteirai.github.io/): aplicativo e página de vendas.

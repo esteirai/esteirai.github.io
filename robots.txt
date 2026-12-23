@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://pietroemiliano.github.io/esteiraai/sitemap.xml
+Sitemap: https://esteirai.github.io/sitemap.xml
