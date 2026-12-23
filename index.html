@@ -31,7 +31,7 @@
 </head>
 <body>
 <header class="topo">
-  <div class="marca"><span class="logo">⚙</span><div><h1>Esteira<span>AI</span></h1><p>Sua equipe de IAs que só entrega quando bate 100%</p></div></div>
+  <div class="marca"><span class="logo">⚙</span><div><h1>Esteir<span>AI</span></h1><p>Sua equipe de IAs que só entrega quando bate 100%</p></div></div>
   <div class="ciclo" id="ciclo">Ciclo de Revisão: 0/3</div>
 </header>
 
@@ -79,8 +79,20 @@
       <option value="plano">Plano de Ação + Projeto Completo</option>
       <option value="vendas">Página de Vendas (Copy + Estrutura)</option>
       <option value="conteudo">Estratégia de Conteúdo (7 dias)</option>
+      <option value="roteiro">Roteiro de Vídeo Curto</option>
+      <option value="proposta">Proposta Comercial</option>
+      <option value="email">Sequência de E-mails</option>
+      <option value="estudo">Plano de Estudos</option>
+      <option value="produto">Produto Digital Completo</option>
     </select>
   </label>
+  <div class="templates" id="templates" aria-label="Templates clicáveis"></div>
+  <details><summary>Critérios extras opcionais (até 3)</summary>
+    <p class="muted">O Arquiteto incorpora seus critérios extras dentro dos 5 critérios oficiais. O Fiscal continua auditando exatamente 5 itens.</p>
+    <label class="lbl">Critério extra 1<input class="criterioExtra" maxlength="160" placeholder="Ex: citar prazo de 7 dias"></label>
+    <label class="lbl">Critério extra 2<input class="criterioExtra" maxlength="160" placeholder="Ex: linguagem simples, sem juridiquês"></label>
+    <label class="lbl">Critério extra 3<input class="criterioExtra" maxlength="160" placeholder="Ex: terminar com próximo passo único"></label>
+  </details>
   <label class="lbl">O que você quer criar?
     <textarea id="pedido" rows="6" placeholder="Descreva com detalhes: objetivo, público, prazo, restrições, o que não pode faltar..."></textarea>
   </label>
@@ -102,6 +114,7 @@
   <div class="row">
     <button id="copiar" class="btn">Copiar Markdown</button>
     <button id="baixar" class="btn">Baixar arquivo .md</button>
+    <button id="relatorio" class="btn" type="button">Exportar relatório .md</button>
     <button id="imprimir" class="btn ghost" type="button">Imprimir / Salvar PDF</button>
     <span id="copiado" class="status"></span>
   </div>
@@ -125,16 +138,17 @@
     </tbody>
   </table></div>
 </section>
+<section class="card"><h2>📊 Métricas locais, sem rastreio</h2><p class="muted">Contadores ficam só neste navegador, em esteirai_metricas. Nada sai para servidor de analytics.</p><div id="metricas" class="metricas"></div><button id="limparMetricas" class="btn ghost" type="button">Limpar métricas locais</button></section>
 <section class="card" id="planos">
   <h2>💎 Planos e Acesso Fundador</h2>
   <div class="planos">
-    <article class="plano"><h3>Grátis (BYOK no navegador)</h3><p class="preco">R$ 0</p><ul><li>3 templates e Sala de Guerra</li><li>Loop até 100%, histórico, .md e PDF</li><li>Sua chave, sua cota, sem cadastro</li></ul><a class="btn" href="#pedido">Usar agora</a></article>
-    <article class="plano destaque"><h3>Acesso Fundador (Lançamento)</h3><p class="preco">Lote Fundador · Pagamento único</p><ul><li>+10 templates</li><li>Editor livre de cargos e critérios</li><li>Suporte prioritário e atualizações do MVP</li></ul><button id="ctaFundador" class="btn primary" type="button">Quero ser Fundador</button><p id="checkoutStatus" class="status" role="status"></p></article>
+    <article class="plano"><h3>Grátis (BYOK no navegador)</h3><p class="preco">R$ 0</p><ul><li>8 templates clicáveis e Sala de Guerra</li><li>Loop até 100%, histórico, .md e PDF</li><li>Sua chave, sua cota, sem cadastro</li></ul><a class="btn" href="#pedido">Usar agora</a></article>
+    <article class="plano destaque"><h3>Acesso Fundador (Lançamento)</h3><p class="preco">Lote Fundador · Pagamento único</p><ul><li>+10 templates</li><li>Editor livre de cargos e critérios</li><li>Suporte prioritário e atualizações do MVP</li></ul><a class="btn primary" href="oferta.html">Ver Acesso Fundador</a><p class="status">Preço e checkout: DECISAO_PENDENTE</p></article>
   </div>
 </section>
 <section class="card"><h2>Como funciona o EsteirAI (Perguntas Frequentes)</h2><details><summary>Preciso pagar para usar o EsteirAI?</summary><p>Não. O EsteirAI é gratuito e usa a chave da sua conta no Google AI Studio, portanto o consumo sai da cota associada a essa chave. Na faixa gratuita do Gemini, você pode testar projetos sem pagar, respeitando os limites diários do modelo escolhido. Se a cota acabar, basta aguardar a renovação ou trocar de modelo.</p></details><details><summary>Minha chave fica segura?</summary><p>Sua chave fica salva apenas no armazenamento local do seu navegador e nunca é escrita no código da página. Quando a esteira roda, ela é enviada somente no cabeçalho da chamada oficial para a API do Google Gemini. Você pode limpar a chave a qualquer momento pelo botão Limpar chave, removendo o registro deste navegador.</p></details><details><summary>O que acontece se a entrega não bater 100%?</summary><p>O Fiscal reprova a entrega, mostra o checklist com critérios aprovados e falhos e devolve instruções exatas de correção ao Criador. Esse ciclo se repete automaticamente por até três tentativas, sempre preservando o que já estava correto. Se mesmo assim não bater cem por cento, a esteira pausa, avisa que precisa de intervenção humana e libera a última versão.</p></details></section>
 </main>
-<footer>EsteirAI v0.2 · Roda 100% no seu navegador · Sua chave, sua cota, seu projeto.</footer>
+<footer>EsteirAI v0.3 · Roda 100% no seu navegador · Sua chave, sua cota, seu projeto.</footer>
 <script src="app.js"></script>
 </body>
 </html>

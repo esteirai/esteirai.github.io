@@ -3,14 +3,33 @@ const $ = id => document.getElementById(id);
 const MAX_TENTATIVAS = 3;
 let controller = null;
 let entregaFinal = "";
+let metaAtual=null;
 let cardAtual=null;
-const CHECKOUT_URL = ""; // TODO: URL do checkout do plano Fundador
+const CHECKOUT_URL = ""; // DECISAO_PENDENTE: URL https do checkout do plano Fundador
+const WAITLIST_URL = ""; // DECISAO_PENDENTE: URL https da lista de espera
 
 const TEMPLATES = {
   plano: "Plano de Ação + Projeto Completo: entregue objetivo, escopo, etapas numeradas com responsáveis e prazos, recursos necessários, riscos e mitigação, cronograma e próximos passos imediatos.",
   vendas: "Página de Vendas (Copy + Estrutura): entregue headline, subheadline, dor, solução, benefícios, prova/autoridade, oferta, garantia, FAQ, CTA e estrutura seção por seção pronta para montar.",
-  conteudo: "Estratégia de Conteúdo (7 dias): entregue calendário dia a dia com tema, gancho, formato, roteiro/resumo do conteúdo, CTA e métrica de sucesso de cada dia."
+  conteudo: "Estratégia de Conteúdo (7 dias): entregue calendário dia a dia com tema, gancho, formato, roteiro/resumo do conteúdo, CTA e métrica de sucesso de cada dia.",
+  roteiro: "Roteiro de Vídeo Curto: entregue gancho de 3 segundos, roteiro falado cronometrado, cenas, texto na tela, CTA e legenda pronta.",
+  proposta: "Proposta Comercial: entregue contexto, dor, solução, escopo, prazo, investimento com premissas claras, garantia quando houver, próximos passos e aceite.",
+  email: "Sequência de E-mails: entregue 5 e-mails com assunto, prévia, corpo, CTA único por e-mail e intervalo de envio.",
+  estudo: "Plano de Estudos: entregue diagnóstico, cronograma semanal, tópicos priorizados, método de revisão, simulados e metas mensuráveis.",
+  produto: "Produto Digital Completo: entregue promessa, público, estrutura de módulos, entregáveis, bônus, página de oferta, FAQ e plano de lançamento."
 };
+const TEMPLATE_CARDS=[
+ ["plano","Plano de Ação","Projeto completo"],["vendas","Página de Vendas","Copy e estrutura"],["conteudo","Conteúdo 7 dias","Calendário pronto"],["roteiro","Vídeo Curto","Roteiro cronometrado"],["proposta","Proposta Comercial","Escopo e aceite"],["email","E-mails","Sequência de 5"],["estudo","Plano de Estudos","Cronograma e revisão"],["produto","Produto Digital","Estrutura completa"]
+];
+/* Métricas locais: nenhum dado sai do navegador. */
+const METRICAS_KEY="esteirai_metricas";
+let metricasMemoria={};
+function lerMetricas(){try{const v=JSON.parse(localStorage.getItem(METRICAS_KEY));if(v&&typeof v==="object"&&!Array.isArray(v))metricasMemoria=v;}catch(e){}return metricasMemoria;}
+function salvarMetricas(m){metricasMemoria=m;try{localStorage.setItem(METRICAS_KEY,JSON.stringify(m));}catch(e){}}
+function metrica(nome){const m=lerMetricas();m[nome]=(Number(m[nome])||0)+1;m.ultimaAtualizacao=new Date().toISOString();salvarMetricas(m);renderMetricas();}
+function renderMetricas(){const box=$("metricas");if(!box)return;const m=lerMetricas();const itens=[["demo","Demos"],["inicio","Esteiras iniciadas"],["aprovado","Aprovações 100"],["exportacao","Exportações"]];box.innerHTML=itens.map(([k,r])=>'<div class="metrica"><b>'+(Number(m[k])||0)+'</b><span>'+r+'</span></div>').join("");}
+function renderTemplates(){const box=$("templates");if(!box)return;box.innerHTML="";TEMPLATE_CARDS.forEach(([valor,titulo,desc])=>{const b=document.createElement("button");b.type="button";b.className="templateBtn"+($("template").value===valor?" ativo":"");b.innerHTML="<b>"+esc(titulo)+"</b><small>"+esc(desc)+"</small>";b.onclick=()=>{$("template").value=valor;renderTemplates();metrica("template_"+valor);$("pedido").focus();};box.appendChild(b);});}
+
 
 /* ---------- BYOK ---------- */
 let chaveMemoria="";
@@ -167,8 +186,10 @@ $("iniciar").onclick = async () => {
   if (!chaveSalva()){ $("erro").textContent = "Cole sua chave Gemini no campo no topo para iniciar."; return; }
   if (!pedido){ $("erro").textContent = "Descreva o que você quer criar."; return; }
 
+  const criteriosExtras=[...document.querySelectorAll(".criterioExtra")].map(i=>i.value.trim()).filter(Boolean).slice(0,3);
   const templateNome = $("template").selectedOptions[0].textContent;
   const templateGuia = TEMPLATES[$("template").value];
+  metrica("inicio");
   controller = new AbortController();
   const signal = controller.signal;
   $("iniciar").disabled = true; $("demo").disabled = true;
@@ -186,6 +207,7 @@ $("iniciar").onclick = async () => {
       "\n\nPedido do usuário:\n" + pedido +
       "\n\nRetorne em português: 1) Plano estruturado do entregável (seções e o que cada uma deve conter). " +
       "2) Exatamente 5 critérios objetivos e mensuráveis de aprovação, numerados de 1 a 5, cada um verificável sem subjetividade. " +
+      (criteriosExtras.length?"Incorpore obrigatoriamente estes critérios extras do usuário dentro dos 5 critérios oficiais, sem criar item 6: "+criteriosExtras.join(" | ")+". ":"") +
       "Não gere o entregável, só o plano e os critérios.", signal);
     finalizarCard(el, "Plano + 5 critérios de aprovação", '<span class="badge">Arquiteto / PM</span>', "", corpoExpansivel(plano));
     setCargo("arquiteto", "ok");
@@ -250,7 +272,7 @@ $("iniciar").onclick = async () => {
           '<span class="badge amarelo">Alerta</span>', "alerta",
           "<p>Foram " + MAX_TENTATIVAS + " tentativas sem bater 100 (última nota " + nota + "/100). " +
           "A última versão foi liberada abaixo para você revisar e ajustar na mão ou rodar de novo com pedido mais detalhado.</p>");
-        mostrarEntrega(entregavel,{template:templateNome,nota,pedido});
+        mostrarEntrega(entregavel,{template:templateNome,nota,pedido,criteriosExtras});
         return;
       }
     }
@@ -265,7 +287,7 @@ $("iniciar").onclick = async () => {
     finalizarCard(el, "Entrega empacotada", '<span class="badge verde">Empacotador Final</span>', "aprovado",
       "<p>Entrega final pronta na área abaixo. Copie ou baixe o .md.</p>");
     setCargo("empacotador", "ok");
-    mostrarEntrega(final,{template:templateNome,nota:100,pedido});
+    metrica("aprovado");mostrarEntrega(final,{template:templateNome,nota:100,pedido,criteriosExtras});
   } catch(e){
     resetCargos();
     if(cardAtual){finalizarCard(cardAtual,e.name==="AbortError"?"Execução interrompida":"Execução falhou",'<span class="badge '+(e.name==="AbortError"?"amarelo":"vermelho")+'">Parado</span>',e.name==="AbortError"?"alerta":"reprovado","<p>Spinner encerrado.</p>");}
@@ -300,14 +322,17 @@ function renderHistorico(){
   itens.forEach((it,i)=>{
     const d=document.createElement("div");d.className="histItem";
     const data=new Date(it.quando).toLocaleString("pt-BR");
-    d.innerHTML="<div><b>"+esc(it.templateNome||it.template||"Esteira")+"</b>"+((it.notaFinal??it.nota)!=null?' · Nota '+esc(String(it.notaFinal??it.nota))+"/100":"")+"<small>"+esc(data)+"</small></div>";
+    d.innerHTML="<div><b>"+esc(it.templateNome||it.template||"Esteira")+"</b>"+((it.notaFinal??it.nota)!=null?' · Nota '+esc(String(it.notaFinal??it.nota))+"/100":"")+"<small>"+esc(data)+'</small><span class="histPedido">'+esc(it.pedidoTrecho||"Pedido não registrado")+"</span></div>";
+    const acoes=document.createElement("div");acoes.className="histAcoes";
     const b=document.createElement("button");b.type="button";b.className="btn ghost";b.textContent="Abrir";
-    b.onclick=()=>mostrarEntrega(it.textoFinal||it.texto,null,false);
-    d.appendChild(b);box.appendChild(d);
+    b.onclick=()=>mostrarEntrega(it.textoFinal||it.texto,{template:it.templateNome||it.template,nota:it.notaFinal??it.nota,pedido:it.pedidoTrecho},false);
+    const del=document.createElement("button");del.type="button";del.className="btn ghost";del.textContent="Excluir";
+    del.onclick=()=>{const novos=lerHistorico().filter((_,idx)=>idx!==i);historicoMemoria=novos;try{localStorage.setItem(HIST_KEY,JSON.stringify(novos));}catch(e){}renderHistorico();};
+    acoes.append(b,del);d.appendChild(acoes);box.appendChild(d);
   });
 }
 function mostrarEntrega(texto,meta,salvar=true){
-  entregaFinal = texto; $("copiado").textContent="";
+  entregaFinal = texto; metaAtual=meta||metaAtual; $("copiado").textContent="";
   if(salvar)salvarHistorico(texto,meta);
   $("entrega").textContent = texto;
   $("entregaCard").hidden = false;
@@ -317,23 +342,27 @@ $("copiar").onclick = async () => {
   try { await navigator.clipboard.writeText(entregaFinal); $("copiado").textContent = "✓ Copiado!"; clearTimeout(timerCopiado); timerCopiado=setTimeout(()=>$("copiado").textContent="",3000); }
   catch(e){ $("copiado").textContent = "Selecione o texto e copie manualmente."; }
 };
+function baixarTexto(nome,texto){const blob=new Blob([texto],{type:"text/markdown;charset=utf-8"});const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=nome;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),1000);metrica("exportacao");}
+$("relatorio").onclick=()=>{
+  const m=metaAtual||{};
+  const rel=["# Relatório EsteirAI","","- Data: "+new Date().toLocaleString("pt-BR"),"- Template: "+(m.template||"Não informado"),"- Nota final: "+(m.nota??"Não informada")+"/100","- Pedido: "+(m.pedido||"Não informado"),"- Critérios extras: "+((m.criteriosExtras||[]).join(" | ")||"Nenhum"),"","## Entrega final","",entregaFinal,"","Gerado localmente pelo EsteirAI. Nenhum dado foi enviado para servidor de analytics."].join("\n");
+  baixarTexto("esteirai-relatorio.md",rel);
+};
 $("baixar").onclick = () => {
   const blob = new Blob([entregaFinal], { type: "text/markdown;charset=utf-8" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
-  a.download = "esteiraai-entrega.md";
+  a.download = "esteirai-entrega.md";
   document.body.appendChild(a); a.click(); a.remove();
-  setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+  setTimeout(()=>URL.revokeObjectURL(a.href),1000);metrica("exportacao");
 };
 
 /* ---------- Fase 2: demo, histórico, PDF, Fundador ---------- */
 $("imprimir").onclick=()=>window.print();
 $("limparHistorico").onclick=()=>{historicoMemoria=[];try{localStorage.removeItem(HIST_KEY);}catch(e){}renderHistorico();};
-$("ctaFundador").onclick=()=>{
-  if(/^https:\/\//.test(CHECKOUT_URL)){window.open(CHECKOUT_URL,"_blank","noopener,noreferrer");}
-  else{$("checkoutStatus").textContent="Lista de espera / Lote Fundador em breve.";}
-};
-renderHistorico();
+renderHistorico();renderTemplates();renderMetricas();
+$("template").addEventListener("change",renderTemplates);
+$("limparMetricas").onclick=()=>{metricasMemoria={};try{localStorage.removeItem(METRICAS_KEY);}catch(e){}renderMetricas();};
 
 const DEMO={
  plano:"Projeto Demo: Lançamento de Micro-SaaS de agendamento para clínicas. Plano: página de vendas do Micro-SaaS.\n\nCritérios de aprovação:\n1. Headline com benefício e cidade.\n2. Preço e plano mensal explícitos.\n3. Prova social com número.\n4. CTA único e direto.\n5. FAQ com implantação e cancelamento.",
@@ -361,7 +390,7 @@ function checklistDemoHTML(itens,feedback){
 const espera=(ms,signal)=>new Promise((resolve,reject)=>{const id=setTimeout(resolve,ms);signal?.addEventListener("abort",()=>{clearTimeout(id);reject(new DOMException("Cancelado","AbortError"));},{once:true});});
 let demoRodando=false;
 $("demo").onclick=async()=>{
- if(demoRodando)return;demoRodando=true;
+ if(demoRodando)return;demoRodando=true;metrica("demo");
  $("erro").textContent="";$("feed").innerHTML="";$("entregaCard").hidden=true;
  controller=new AbortController();$("cancelar").disabled=false;$("iniciar").disabled=true;$("demo").disabled=true;resetCargos();setCiclo(0);card("MODO DEMO",'<span class="badge amarelo">MODO DEMO</span>',"alerta","<p>Simulação sem chave: Lançamento de Micro-SaaS.</p>");
  try{
@@ -392,6 +421,6 @@ $("demo").onclick=async()=>{
   await espera(1000,controller.signal);
   finalizarCard(el,"Entrega empacotada",'<span class="badge verde">Empacotador Final</span>',"aprovado","<p>Demo concluída sem chave e sem gastar cota. Para rodar com seu projeto, cole sua chave Gemini e aperte Iniciar Esteira.</p>");
   setCargo("empacotador","ok");
-  mostrarEntrega(DEMO.final,{template:"Demo sem chave",nota:100},false);
+  metrica("aprovado");mostrarEntrega(DEMO.final,{template:"Demo sem chave",nota:100,pedido:"Lançamento de Micro-SaaS de agendamento para clínicas"},false);
  }catch(e){resetCargos();if(cardAtual)finalizarCard(cardAtual,"Demo interrompida",'<span class="badge amarelo">MODO DEMO</span>',"alerta","<p>Spinner encerrado.</p>");card("Demo cancelada",'<span class="badge amarelo">MODO DEMO</span>',"alerta","<p>Simulação interrompida.</p>");}finally{demoRodando=false;controller=null;$("cancelar").disabled=true;$("iniciar").disabled=false;$("demo").disabled=false;}
 };

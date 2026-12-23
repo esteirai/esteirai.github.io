@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Acesso Fundador EsteirAI | Oferta em preparação</title>
+<meta name="description" content="Acesso Fundador do EsteirAI em preparação. A versão gratuita com sua chave Gemini já funciona. Preço, checkout e lista de espera ainda serão anunciados.">
+<meta name="robots" content="index,follow">
+<link rel="canonical" href="https://esteirai.github.io/oferta.html">
+<meta property="og:url" content="https://esteirai.github.io/oferta.html">
+<meta property="og:title" content="Acesso Fundador EsteirAI">
+<meta property="og:description" content="Equipe de IAs com fiscalização automática até 100%. Grátis com sua chave Gemini. Fundador em preparação.">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="pt_BR">
+<meta property="og:image" content="https://esteirai.github.io/og-cover.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="EsteirAI, equipe de IAs que só entrega quando bate 100%">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://esteirai.github.io/og-cover.png">
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="topo">
+  <div class="marca"><span class="logo">⚙</span><div><h1>Esteir<span>AI</span></h1><p>Acesso Fundador em preparação</p></div></div>
+  <a class="btn ghost" href="index.html">Voltar ao app</a>
+</header>
+<main>
+<section class="card">
+  <h2>Sua equipe de IAs que só entrega quando bate 100%</h2>
+  <p>Arquiteto planeja, Criador executa, Fiscal audita item a item e Empacotador entrega. Se reprovar, volta com correção exata, até 3 ciclos.</p>
+  <div class="row"><a class="btn primary" href="index.html">Usar grátis agora</a><a class="btn" href="index.html#historicoCard">Ver histórico local</a></div>
+</section>
+<section class="card">
+  <h2>Grátis hoje, sem pegadinha</h2>
+  <ul>
+    <li>8 templates clicáveis: plano, vendas, conteúdo, vídeo, proposta, e-mails, estudos e produto digital.</li>
+    <li>Demo sem chave, de 74/100 para 100/100.</li>
+    <li>Critérios extras opcionais incorporados aos 5 critérios do Fiscal.</li>
+    <li>Histórico local das últimas 5 entregas, com exclusão individual.</li>
+    <li>Exportação da entrega e do relatório em Markdown.</li>
+    <li>Sua chave Gemini fica só no seu navegador. Sem cadastro.</li>
+  </ul>
+</section>
+<section class="card" id="fundador">
+  <h2>Acesso Fundador</h2>
+  <p>O lote fundador está em preparação. Não vamos inventar preço, prazo, depoimento nem vaga escassa.</p>
+  <ul>
+    <li>Preço fundador: <b>DECISAO_PENDENTE</b></li>
+    <li>Plataforma e link de checkout: <b>DECISAO_PENDENTE</b></li>
+    <li>Canal da lista de espera: <b>DECISAO_PENDENTE</b></li>
+  </ul>
+  <div class="row">
+    <button id="checkoutBtn" class="btn primary" type="button">Quero ser Fundador</button>
+    <button id="waitlistBtn" class="btn" type="button">Entrar na lista de espera</button>
+  </div>
+  <p id="ofertaStatus" class="status" role="status"></p>
+</section>
+<section class="card">
+  <h2>Perguntas diretas</h2>
+  <details><summary>Preciso pagar para testar?</summary><p>Não. A demo roda sem chave e o app funciona grátis com sua chave Gemini.</p></details>
+  <details><summary>Minha chave vai para algum servidor do EsteirAI?</summary><p>Não existe servidor do EsteirAI recebendo sua chave. Ela fica no armazenamento local do navegador e é usada na chamada oficial para a API da Gemini.</p></details>
+  <details><summary>Vocês rastreiam meu uso?</summary><p>As métricas do app são contadores locais no seu navegador, sem analytics externo. Você pode limpar quando quiser.</p></details>
+  <details><summary>Quando abre o Fundador?</summary><p>Quando preço, checkout e canal da lista forem decididos e testados. Até lá, esta página mostra DECISAO_PENDENTE em vez de promessa inventada.</p></details>
+</section>
+</main>
+<footer>EsteirAI · Grátis com sua chave Gemini · <a href="index.html">Abrir o app</a></footer>
+<script>
+"use strict";
+const CHECKOUT_URL = ""; // DECISAO_PENDENTE
+const WAITLIST_URL = ""; // DECISAO_PENDENTE
+function urlHttpsValida(u){try{return new URL(u).protocol==="https:";}catch(e){return false;}}
+function abrirOuAvisar(url,msg){
+  const status=document.getElementById("ofertaStatus");
+  if(urlHttpsValida(url)){window.open(url,"_blank","noopener,noreferrer");status.textContent="Abrindo em nova aba.";}
+  else{status.textContent=msg;}
+}
+document.getElementById("checkoutBtn").onclick=()=>abrirOuAvisar(CHECKOUT_URL,"Checkout ainda não abriu: DECISAO_PENDENTE. Use a versão gratuita enquanto isso.");
+document.getElementById("waitlistBtn").onclick=()=>abrirOuAvisar(WAITLIST_URL,"Lista de espera ainda não abriu: DECISAO_PENDENTE. Use a versão gratuita enquanto isso.");
+</script>
+</body>
+</html>

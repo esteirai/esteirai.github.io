@@ -2,20 +2,26 @@
 
 > Plataforma web onde múltiplas IAs trabalham em esteira com cargos definidos e fiscalização automática até a entrega atingir 100%.
 
+URL oficial: https://esteirai.github.io/
+
 ## Cargos
 - Arquiteto: plano e 5 critérios objetivos.
 - Criador: entregável e correções.
 - Fiscal: auditoria item a item, nota e feedback exato.
 - Empacotador: Markdown final só com 100/100.
 
-## Loop
-- Reprovação devolve ao Criador, máximo de 3 tentativas.
+## Recursos
+- 8 templates clicáveis: plano de ação, página de vendas, conteúdo 7 dias, vídeo curto, proposta comercial, e-mails, plano de estudos e produto digital.
+- Critérios extras opcionais até 3, incorporados aos 5 critérios oficiais do Fiscal.
 - Demo sem chave mostra reprovação 74/100, correção e aprovação 100/100.
+- Histórico local das últimas 5 entregas, com trecho do pedido e exclusão individual.
+- Exportação da entrega e do relatório em Markdown.
+- Métricas locais sem rastreio externo.
 
 ## Privacidade e planos
 - Grátis com chave Gemini do usuário (BYOK), salva só no navegador.
-- Plano Fundador em lançamento, pagamento único.
-- Casos de uso: plano de ação, página de vendas e estratégia de conteúdo.
+- Acesso Fundador em preparação. Preço, checkout e lista de espera: DECISAO_PENDENTE.
 
 ## Páginas
-- [EsteirAI](https://esteirai.github.io/): aplicativo e página de vendas.
+- [EsteirAI](https://esteirai.github.io/): aplicativo gratuito.
+- [Acesso Fundador](https://esteirai.github.io/oferta.html): oferta em preparação, sem preço inventado.
