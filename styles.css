@@ -88,3 +88,9 @@ footer{text-align:center;color:var(--muted);padding:24px}
 .metrica{border:1px solid var(--borda);border-radius:12px;padding:12px;background:#0B0F19}.metrica b{font-size:24px;display:block}.metrica span{color:var(--muted)}
 .histAcoes{display:flex;gap:8px;flex-wrap:wrap}.histPedido{color:var(--muted);display:block;max-width:620px}
 @media(max-width:680px){.templates,.metricas{grid-template-columns:1fr 1fr}}
+
+.cargosIA{display:grid;grid-template-columns:1fr 1fr;gap:0 14px}
+.ponte{border-color:var(--amarelo)}
+.ponte textarea{margin-top:6px}
+input[type=file]{padding:10px}
+@media(max-width:680px){.cargosIA{grid-template-columns:1fr}}

@@ -5,14 +5,14 @@
 URL oficial: https://esteirai.github.io/
 
 ## Cargos
-- Arquiteto: plano e 5 critérios objetivos.
+- Arquiteto: plano e de 3 a 15 critérios objetivos, em quantidade automática ou travada pelo usuário no seletor qtdRegras.
 - Criador: entregável e correções.
 - Fiscal: auditoria item a item, nota e feedback exato.
 - Empacotador: Markdown final só com 100/100.
 
 ## Recursos
-- 8 templates clicáveis: plano de ação, página de vendas, conteúdo 7 dias, vídeo curto, proposta comercial, e-mails, plano de estudos e produto digital.
-- Critérios extras opcionais até 3, incorporados aos 5 critérios oficiais do Fiscal.
+- 9 templates clicáveis: plano de ação, página de vendas, conteúdo 7 dias, vídeo curto, proposta comercial, e-mails, plano de estudos, produto digital e criar sistemas. Modo Ponte sem chave, IA por cargo, regras livres do Arquiteto, arquivo ou texto de referência, tentativas configuráveis de 1 a 5 e favoritos locais em esteirai_favoritos.
+- Critérios extras opcionais até 3, incorporados à quantidade escolhida de critérios oficiais do Fiscal.
 - Demo sem chave mostra reprovação 74/100, correção e aprovação 100/100.
 - Histórico local das últimas 5 entregas, com trecho do pedido e exclusão individual.
 - Exportação da entrega e do relatório em Markdown.
@@ -20,8 +20,8 @@ URL oficial: https://esteirai.github.io/
 
 ## Privacidade e planos
 - Grátis com chave Gemini do usuário (BYOK), salva só no navegador.
-- Acesso Fundador em preparação. Preço, checkout e lista de espera: DECISAO_PENDENTE.
+- Acesso Fundador: R$ 47,00 pagamento único, 50 vagas, garantia de 7 dias, pacote digital de 4 arquivos, app gratuito BYOK sem chave inclusa, checkout em preparação, lista de espera aberta em https://docs.google.com/forms/d/e/1FAIpQLScUiroA-yDhG-QUSJ0eaDvibyJcggy4YK5G1Xk4zugAu2Uqqw/viewform
 
 ## Páginas
 - [EsteirAI](https://esteirai.github.io/): aplicativo gratuito.
-- [Acesso Fundador](https://esteirai.github.io/oferta.html): oferta em preparação, sem preço inventado.
+- [Acesso Fundador](https://esteirai.github.io/oferta.html): R$ 47,00 pagamento único, 50 vagas, garantia de 7 dias, checkout em preparação e lista de espera aberta.

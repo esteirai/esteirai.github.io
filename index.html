@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>EsteirAI | Equipe de IAs que só entrega com 100%</title>
-<meta name="description" content="Esteira de IAs com fiscalização automática: Arquiteto, Criador, Fiscal e Empacotador trabalham até a entrega bater 100%. Grátis com sua chave Gemini.">
+<meta name="description" content="Esteira de IAs com fiscalização automática: Arquiteto, Criador, Fiscal e Empacotador trabalham até a entrega bater 100%. Grátis com sua chave Gemini ou no Modo Ponte, colando os prompts na IA que você já usa.">
 <meta name="robots" content="index,follow">
 <link rel="canonical" href="https://esteirai.github.io/">
 <meta property="og:url" content="https://esteirai.github.io/">
@@ -26,7 +26,7 @@
 {"@context":"https://schema.org","@type":"SoftwareApplication","name":"EsteirAI","applicationCategory":"BusinessApplication","operatingSystem":"Web","description":"Plataforma web onde múltiplas IAs trabalham em esteira com cargos definidos e fiscalização automática até a entrega atingir 100%.","offers":{"@type":"Offer","price":"0","priceCurrency":"BRL"},"inLanguage":"pt-BR"}
 </script>
 <script type="application/ld+json">
-{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"Preciso pagar para usar o EsteirAI?","acceptedAnswer":{"@type":"Answer","text":"Não. O EsteirAI é gratuito e usa a chave da sua conta no Google AI Studio, portanto o consumo sai da cota associada a essa chave. Na faixa gratuita do Gemini, você pode testar projetos sem pagar, respeitando os limites diários do modelo escolhido. Se a cota acabar, basta aguardar a renovação ou trocar de modelo."}},{"@type":"Question","name":"Minha chave fica segura?","acceptedAnswer":{"@type":"Answer","text":"Sua chave fica salva apenas no armazenamento local do seu navegador e nunca é escrita no código da página. Quando a esteira roda, ela é enviada somente no cabeçalho da chamada oficial para a API do Google Gemini. Você pode limpar a chave a qualquer momento pelo botão Limpar chave, removendo o registro deste navegador."}},{"@type":"Question","name":"O que acontece se a entrega não bater 100%?","acceptedAnswer":{"@type":"Answer","text":"O Fiscal reprova a entrega, mostra o checklist com critérios aprovados e falhos e devolve instruções exatas de correção ao Criador. Esse ciclo se repete automaticamente por até três tentativas, sempre preservando o que já estava correto. Se mesmo assim não bater cem por cento, a esteira pausa, avisa que precisa de intervenção humana e libera a última versão."}}]}
+{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"Preciso pagar para usar o EsteirAI?","acceptedAnswer":{"@type":"Answer","text":"Não. O EsteirAI é gratuito e usa a chave da sua conta no Google AI Studio, portanto o consumo sai da cota associada a essa chave. Na faixa gratuita do Gemini, você pode testar projetos sem pagar, respeitando os limites diários do modelo escolhido. Se a cota acabar, basta aguardar a renovação ou trocar de modelo."}},{"@type":"Question","name":"Minha chave fica segura?","acceptedAnswer":{"@type":"Answer","text":"Sua chave fica salva apenas no armazenamento local do seu navegador e nunca é escrita no código da página. Quando a esteira roda, ela é enviada somente no cabeçalho da chamada oficial para a API do Google Gemini. Você pode limpar a chave a qualquer momento pelo botão Limpar chave, removendo o registro deste navegador."}},{"@type":"Question","name":"O que acontece se a entrega não bater 100%?","acceptedAnswer":{"@type":"Answer","text":"O Fiscal reprova a entrega, mostra o checklist com critérios aprovados e falhos e devolve instruções exatas de correção ao Criador. Esse ciclo se repete automaticamente pelo número de tentativas configurado, de 1 a 5, sempre preservando o que já estava correto. Se mesmo assim não bater cem por cento, a esteira pausa, avisa que precisa de intervenção humana e libera a última versão."}}]}
 </script>
 </head>
 <body>
@@ -70,6 +70,22 @@
       <option value="gemini-2.0-flash">gemini-2.0-flash</option>
     </select>
   </label>
+  <label class="lbl">Modo de execução
+    <select id="modoExecucao">
+      <option value="api" selected>Automático: API Gemini com sua chave (BYOK)</option>
+      <option value="ponte">Modo Ponte: sem chave, você cola o prompt na sua IA e traz a resposta</option>
+    </select>
+  </label>
+  <p class="muted">No Modo Ponte, a esteira gera o prompt exato de cada cargo, você cola no ChatGPT, Claude, Gemini ou outra IA que já usa, e cola a resposta de volta. O Fiscal continua exigindo 100/100. Nenhuma chave é necessária.</p>
+  <details open><summary>IA por cargo</summary>
+    <p class="muted">Escolha o modelo Gemini de cada cargo ou mande um cargo específico para o Modo Ponte manual, mesmo no modo automático. Ex: Criador forte no modelo Pro, Fiscal rigoroso em outra IA pela Ponte.</p>
+    <div class="cargosIA">
+      <label class="lbl">Arquiteto / PM<select class="modeloCargo" data-cargo="arquiteto"></select></label>
+      <label class="lbl">Criador / Executor<select class="modeloCargo" data-cargo="criador"></select></label>
+      <label class="lbl">Fiscal / Auditor QA<select class="modeloCargo" data-cargo="fiscal"></select></label>
+      <label class="lbl">Empacotador Final<select class="modeloCargo" data-cargo="empacotador"></select></label>
+    </div>
+  </details>
 </section>
 
 <section class="card">
@@ -84,15 +100,58 @@
       <option value="email">Sequência de E-mails</option>
       <option value="estudo">Plano de Estudos</option>
       <option value="produto">Produto Digital Completo</option>
+      <option value="sistemas">Criar Sistemas (arquitetura, dados, telas e deploy)</option>
     </select>
   </label>
   <div class="templates" id="templates" aria-label="Templates clicáveis"></div>
   <details><summary>Critérios extras opcionais (até 3)</summary>
-    <p class="muted">O Arquiteto incorpora seus critérios extras dentro dos 5 critérios oficiais. O Fiscal continua auditando exatamente 5 itens.</p>
+    <p class="muted">O Arquiteto incorpora seus critérios extras dentro da quantidade escolhida de critérios oficiais. O Fiscal audita exatamente essa quantidade de itens.</p>
     <label class="lbl">Critério extra 1<input class="criterioExtra" maxlength="160" placeholder="Ex: citar prazo de 7 dias"></label>
     <label class="lbl">Critério extra 2<input class="criterioExtra" maxlength="160" placeholder="Ex: linguagem simples, sem juridiquês"></label>
     <label class="lbl">Critério extra 3<input class="criterioExtra" maxlength="160" placeholder="Ex: terminar com próximo passo único"></label>
   </details>
+  <details><summary>Regras livres do Arquiteto (opcional)</summary>
+    <p class="muted">Escreva suas regras do seu jeito, sem formato fixo. O Arquiteto obedece suas regras ao montar plano e critérios, sem quebrar a quantidade de critérios escolhida para a auditoria do Fiscal.</p>
+    <label class="lbl">Suas regras para o Arquiteto
+      <textarea id="regrasArquiteto" rows="4" placeholder="Ex: nada de promessa milagrosa; sempre citar prazo e responsável; linguagem simples; se faltar dado, marcar como premissa em vez de inventar..."></textarea>
+    </label>
+  </details>
+  <details><summary>Arquivo ou texto de referência (opcional)</summary>
+    <p class="muted">Envie um arquivo de texto (.txt, .md, .json, .csv, .html) ou cole o texto. A referência entra no contexto do Arquiteto e do Criador e fica só no seu navegador.</p>
+    <label class="lbl">Arquivo de referência<input type="file" id="arquivoReferencia" accept=".txt,.md,.markdown,.json,.csv,.html,.xml,text/plain,text/markdown,application/json,text/csv"></label>
+    <label class="lbl">Texto de referência
+      <textarea id="textoReferencia" rows="5" placeholder="Cole aqui briefing, documento, dados, exemplo que você quer seguir..."></textarea>
+    </label>
+    <div class="row"><button id="limparReferencia" class="btn ghost" type="button">Limpar referência</button><span id="referenciaStatus" class="status"></span></div>
+  </details>
+  <label class="lbl">Quantidade de regras/critérios de aprovação
+    <select id="qtdRegras">
+      <option value="automatico" selected>Automático (o Arquiteto escolhe de 3 a 15)</option>
+      <option value="3">3 critérios</option>
+      <option value="4">4 critérios</option>
+      <option value="5">5 critérios</option>
+      <option value="6">6 critérios</option>
+      <option value="7">7 critérios</option>
+      <option value="8">8 critérios</option>
+      <option value="9">9 critérios</option>
+      <option value="10">10 critérios</option>
+      <option value="11">11 critérios</option>
+      <option value="12">12 critérios</option>
+      <option value="13">13 critérios</option>
+      <option value="14">14 critérios</option>
+      <option value="15">15 critérios</option>
+    </select>
+  </label>
+  <p class="muted">Automático ajusta a régua à complexidade do pedido. Escolha um número para travar exatamente quantos critérios o Fiscal vai auditar.</p>
+  <label class="lbl">Tentativas máximas até bater 100
+    <select id="tentativas">
+      <option value="1">1 tentativa (sem correção automática)</option>
+      <option value="2">2 tentativas</option>
+      <option value="3" selected>3 tentativas (padrão)</option>
+      <option value="4">4 tentativas</option>
+      <option value="5">5 tentativas (gasta mais cota)</option>
+    </select>
+  </label>
   <label class="lbl">O que você quer criar?
     <textarea id="pedido" rows="6" placeholder="Descreva com detalhes: objetivo, público, prazo, restrições, o que não pode faltar..."></textarea>
   </label>
@@ -102,6 +161,20 @@
     <button id="demo" class="btn big" type="button">⚡ Ver Demo (sem chave)</button>
   </div>
   <p id="erro" class="erro" role="alert"></p>
+</section>
+
+<section class="card ponte" id="ponteCard" hidden>
+  <h2>🌉 Modo Ponte: <span id="ponteTitulo">aguardando</span></h2>
+  <p class="muted" id="ponteInstrucao">Copie o prompt, cole na IA indicada, copie a resposta inteira e cole de volta aqui.</p>
+  <label class="lbl">Prompt pronto para colar na sua IA
+    <textarea id="pontePrompt" rows="10" readonly></textarea>
+  </label>
+  <div class="row"><button id="ponteCopiar" class="btn" type="button">Copiar prompt</button><span id="ponteCopiado" class="status"></span></div>
+  <label class="lbl">Resposta da sua IA
+    <textarea id="ponteResposta" rows="10" placeholder="Cole aqui a resposta completa da IA externa..."></textarea>
+  </label>
+  <div class="row"><button id="ponteContinuar" class="btn primary big" type="button">Continuar esteira com esta resposta</button></div>
+  <p id="ponteErro" class="erro" role="alert"></p>
 </section>
 
 <section>
@@ -116,9 +189,16 @@
     <button id="baixar" class="btn">Baixar arquivo .md</button>
     <button id="relatorio" class="btn" type="button">Exportar relatório .md</button>
     <button id="imprimir" class="btn ghost" type="button">Imprimir / Salvar PDF</button>
+    <button id="favoritar" class="btn ghost" type="button">⭐ Favoritar entrega</button>
     <span id="copiado" class="status"></span>
   </div>
   <pre id="entrega"></pre>
+</section>
+<section class="card" id="favoritosCard">
+  <h2>⭐ Favoritos</h2>
+  <p class="muted">Entregas favoritadas ficam salvas só neste navegador, em esteirai_favoritos.</p>
+  <div id="favoritos"><p class="muted">Nenhum favorito ainda. Favorite uma entrega para ela ficar aqui.</p></div>
+  <button id="limparFavoritos" class="btn ghost" type="button">Limpar favoritos</button>
 </section>
 <section class="card" id="historicoCard">
   <h2>🕒 Histórico recente</h2>
@@ -130,8 +210,8 @@
   <div class="tabelaWrap"><table class="comparativo">
     <thead><tr><th></th><th>Chat de IA Comum</th><th>EsteirAI</th></tr></thead>
     <tbody>
-      <tr><td>Controle de Qualidade</td><td>Você, na mão</td><td>Fiscal QA automático contra 5 critérios</td></tr>
-      <tr><td>Retrabalho</td><td>Você pede de novo e torce</td><td>Devolve ao Criador com correção exata, até 3 ciclos</td></tr>
+      <tr><td>Controle de Qualidade</td><td>Você, na mão</td><td>Fiscal QA automático contra 3 a 15 critérios</td></tr>
+      <tr><td>Retrabalho</td><td>Você pede de novo e torce</td><td>Devolve ao Criador com correção exata, em 1 a 5 tentativas configuráveis</td></tr>
       <tr><td>Critérios Auditáveis</td><td>“Parece bom”</td><td>Nota 100/100 com checklist item a item</td></tr>
       <tr><td>Entrega</td><td>Texto solto na conversa</td><td>Markdown limpo: copiar, baixar .md ou imprimir em PDF</td></tr>
       <tr><td>Custo Inicial</td><td>Assinatura ou cota escondida</td><td>Grátis com sua chave Gemini (BYOK)</td></tr>
@@ -142,13 +222,13 @@
 <section class="card" id="planos">
   <h2>💎 Planos e Acesso Fundador</h2>
   <div class="planos">
-    <article class="plano"><h3>Grátis (BYOK no navegador)</h3><p class="preco">R$ 0</p><ul><li>8 templates clicáveis e Sala de Guerra</li><li>Loop até 100%, histórico, .md e PDF</li><li>Sua chave, sua cota, sem cadastro</li></ul><a class="btn" href="#pedido">Usar agora</a></article>
-    <article class="plano destaque"><h3>Acesso Fundador (Lançamento)</h3><p class="preco">Lote Fundador · Pagamento único</p><ul><li>+10 templates</li><li>Editor livre de cargos e critérios</li><li>Suporte prioritário e atualizações do MVP</li></ul><a class="btn primary" href="oferta.html">Ver Acesso Fundador</a><p class="status">Preço e checkout: DECISAO_PENDENTE</p></article>
+    <article class="plano"><h3>Grátis (BYOK no navegador)</h3><p class="preco">R$ 0</p><ul><li>9 templates clicáveis, Modo Ponte, IA por cargo e Sala de Guerra</li><li>Loop até 100% com tentativas configuráveis, referência por arquivo, favoritos, histórico, .md e PDF</li><li>Sua chave, sua cota, sem cadastro</li></ul><a class="btn" href="#pedido">Usar agora</a></article>
+    <article class="plano destaque"><h3>Acesso Fundador (Lançamento)</h3><p class="preco">R$ 47 · Pagamento único · 50 vagas</p><ul><li>10 templates avançados</li><li>30 critérios do Fiscal, playbook BYOK e prompts dos 4 cargos</li><li>Garantia de 7 dias e atualizações do pacote</li></ul><a class="btn primary" href="oferta.html">Ver Acesso Fundador</a><p class="status">Checkout em preparação. Lista de espera aberta na página da oferta.</p></article>
   </div>
 </section>
-<section class="card"><h2>Como funciona o EsteirAI (Perguntas Frequentes)</h2><details><summary>Preciso pagar para usar o EsteirAI?</summary><p>Não. O EsteirAI é gratuito e usa a chave da sua conta no Google AI Studio, portanto o consumo sai da cota associada a essa chave. Na faixa gratuita do Gemini, você pode testar projetos sem pagar, respeitando os limites diários do modelo escolhido. Se a cota acabar, basta aguardar a renovação ou trocar de modelo.</p></details><details><summary>Minha chave fica segura?</summary><p>Sua chave fica salva apenas no armazenamento local do seu navegador e nunca é escrita no código da página. Quando a esteira roda, ela é enviada somente no cabeçalho da chamada oficial para a API do Google Gemini. Você pode limpar a chave a qualquer momento pelo botão Limpar chave, removendo o registro deste navegador.</p></details><details><summary>O que acontece se a entrega não bater 100%?</summary><p>O Fiscal reprova a entrega, mostra o checklist com critérios aprovados e falhos e devolve instruções exatas de correção ao Criador. Esse ciclo se repete automaticamente por até três tentativas, sempre preservando o que já estava correto. Se mesmo assim não bater cem por cento, a esteira pausa, avisa que precisa de intervenção humana e libera a última versão.</p></details></section>
+<section class="card"><h2>Como funciona o EsteirAI (Perguntas Frequentes)</h2><details><summary>Preciso pagar para usar o EsteirAI?</summary><p>Não. O EsteirAI é gratuito e usa a chave da sua conta no Google AI Studio, portanto o consumo sai da cota associada a essa chave. Na faixa gratuita do Gemini, você pode testar projetos sem pagar, respeitando os limites diários do modelo escolhido. Se a cota acabar, basta aguardar a renovação ou trocar de modelo.</p></details><details><summary>Minha chave fica segura?</summary><p>Sua chave fica salva apenas no armazenamento local do seu navegador e nunca é escrita no código da página. Quando a esteira roda, ela é enviada somente no cabeçalho da chamada oficial para a API do Google Gemini. Você pode limpar a chave a qualquer momento pelo botão Limpar chave, removendo o registro deste navegador.</p></details><details><summary>O que acontece se a entrega não bater 100%?</summary><p>O Fiscal reprova a entrega, mostra o checklist com critérios aprovados e falhos e devolve instruções exatas de correção ao Criador. Esse ciclo se repete automaticamente pelo número de tentativas configurado, de 1 a 5, sempre preservando o que já estava correto. Se mesmo assim não bater cem por cento, a esteira pausa, avisa que precisa de intervenção humana e libera a última versão.</p></details></section>
 </main>
-<footer>EsteirAI v0.3 · Roda 100% no seu navegador · Sua chave, sua cota, seu projeto.</footer>
+<footer>EsteirAI v0.4 · Roda 100% no seu navegador · Sua chave, sua cota, seu projeto.</footer>
 <script src="app.js"></script>
 </body>
 </html>
