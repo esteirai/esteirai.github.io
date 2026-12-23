@@ -1,10 +1,10 @@
 # Indexação EsteirAI, checklist Fase 4
 
-Objetivo: ser encontrado sem gastar. Cada item só marca depois de conferir ao vivo, com print ou link guardado. Endereço oficial: https://pietroemiliano.github.io/esteiraai/
+Objetivo: ser encontrado sem gastar. Cada item só marca depois de conferir ao vivo, com print ou link guardado. Endereço oficial: https://esteirai.github.io/
 
 ## Já no código, conferir no ar depois de publicar
 - [ ] Title e description com promessa clara: equipe de IAs que só entrega com 100%
-- [ ] Canonical apontando para https://pietroemiliano.github.io/esteiraai/
+- [ ] Canonical apontando para https://esteirai.github.io/
 - [ ] Meta robots index, follow
 - [ ] robots.txt liberando rastreio e apontando o sitemap
 - [ ] sitemap.xml com a página principal
@@ -16,7 +16,7 @@ Objetivo: ser encontrado sem gastar. Cada item só marca depois de conferir ao v
 
 ## Passo a passo, Rich Results Test
 1. Abrir https://search.google.com/test/rich-results
-2. Colar https://pietroemiliano.github.io/esteiraai/ e clicar em Testar URL
+2. Colar https://esteirai.github.io/ e clicar em Testar URL
 3. Aguardar o rastreio terminar. Se der erro de acesso, testar de novo após alguns minutos
 4. Conferir se aparecem dois itens detectados: SoftwareApplication e FAQPage
 5. Abrir cada item e verificar se não há erro crítico. Aviso não bloqueia, erro sim
@@ -26,7 +26,7 @@ Objetivo: ser encontrado sem gastar. Cada item só marca depois de conferir ao v
 - [ ] Rich Results Test sem erro crítico em FAQPage
 
 ## Passo a passo, llms.txt ao vivo
-1. Abrir https://pietroemiliano.github.io/esteiraai/llms.txt no navegador
+1. Abrir https://esteirai.github.io/llms.txt no navegador
 2. Conferir se o texto abre puro, sem erro 404 e sem página de login
 3. Conferir se descreve os 4 cargos, Arquiteto, Criador, Fiscal e Empacotador
 4. Conferir se explica o loop de correção até 100% e a demo sem chave
@@ -36,7 +36,7 @@ Objetivo: ser encontrado sem gastar. Cada item só marca depois de conferir ao v
 
 ## Passo a passo, depurador de compartilhamento OG
 1. Abrir o depurador de compartilhamento da Meta: https://developers.facebook.com/tools/debug/
-2. Colar https://pietroemiliano.github.io/esteiraai/ e clicar em Depurar
+2. Colar https://esteirai.github.io/ e clicar em Depurar
 3. Conferir título, descrição e imagem og-cover.png na prévia
 4. Se a prévia vier antiga, clicar em Extrair novamente e conferir de novo
 5. Repetir a conferência em um compartilhamento real de teste no Threads, no X ou no WhatsApp

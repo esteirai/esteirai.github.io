@@ -26,7 +26,7 @@ Tema: de 74 para 100 sem reescrever nada na mão.
 | 14 a 22s | Criador produzindo, primeira nota 74 | O Criador entrega. Nota do Fiscal: 74. Faltou item, e ele mostra exatamente qual. | Criador entrega, Fiscal dá 74 |
 | 22 a 34s | Correção automática, checklist virando verde | O Criador corrige só o que falhou, preservando o que estava certo. Nova auditoria, item a item. | Correção automática, item a item |
 | 34 a 41s | Selo APROVADO 100%, Empacotador entrega | Cem por cento. Só agora o Empacotador libera a entrega final. | APROVADO 100% |
-| 41 a 45s | Endereço do site em tela cheia | Testa você também. Link na bio. | pietroemiliano.github.io/esteiraai |
+| 41 a 45s | Endereço do site em tela cheia | Testa você também. Link na bio. | esteirai.github.io |
 
 CTA falado e escrito: roda a demo e me conta onde o Fiscal foi justo ou exagerado.
 Legenda do post: De 74 para 100 sem eu reescrever nada. O segredo não é uma IA mais esperta, é fiscalização automática com critério definido antes. Demo grátis no link da bio.

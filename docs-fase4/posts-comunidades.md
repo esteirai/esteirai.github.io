@@ -1,6 +1,6 @@
 # Posts por canal, EsteirAI
 
-Regra geral: participar antes de divulgar, respeitar a regra de cada comunidade, nada de spam, nada de mensagem em massa, nada de promessa de ganho. Declarar que é projeto próprio em todos os canais. Link oficial: https://pietroemiliano.github.io/esteiraai/
+Regra geral: participar antes de divulgar, respeitar a regra de cada comunidade, nada de spam, nada de mensagem em massa, nada de promessa de ganho. Declarar que é projeto próprio em todos os canais. Link oficial: https://esteirai.github.io/
 
 ## Canal 1, TabNews
 Formato: post técnico, título direto, texto com contexto e pedido de crítica específica.
@@ -21,7 +21,7 @@ O loop roda por até 3 tentativas. Se não bater 100%, pausa e mostra o checklis
 
 É uma página estática, sem servidor nosso. A demo roda sem chave e mostra uma entrega saindo de 74 para 100. Para projeto próprio, cada pessoa usa a própria chave do Google AI Studio, salva só no navegador.
 
-Link: https://pietroemiliano.github.io/esteiraai/
+Link: https://esteirai.github.io/
 
 O que eu quero de vocês: rode a demo e me diga onde o Fiscal foi justo e onde exagerou. Crítica específica sobre critério, loop e experiência vale mais que elogio. Se testar com sua chave em um pedido pequeno, conta o que quebrou.
 
@@ -35,7 +35,7 @@ Projeto próprio, contexto rápido: eu pedia entregas para IA e passava mais tem
 
 Então dividi em cargos. Arquiteto define critérios, Criador produz, Fiscal audita item a item e reprova com instrução exata, Empacotador só entrega com 100%. Até 3 ciclos de correção automática.
 
-Tem demo grátis sem chave mostrando 74 virando 100: https://pietroemiliano.github.io/esteiraai/
+Tem demo grátis sem chave mostrando 74 virando 100: https://esteirai.github.io/
 
 Pergunta sincera para quem usa IA no trabalho: fiscalização automática ajuda ou só adiciona etapa? Quero casos em que isso falharia.
 
@@ -55,7 +55,7 @@ Empacotador só entrega com 100%.
 
 4/5 A demo é grátis e roda sem chave. Para projeto seu, você usa sua própria chave do Google AI Studio, salva só no seu navegador. Sem servidor nosso no meio.
 
-5/5 Testa e me conta onde o Fiscal foi justo ou exagerado: https://pietroemiliano.github.io/esteiraai/
+5/5 Testa e me conta onde o Fiscal foi justo ou exagerado: https://esteirai.github.io/
 Crítica específica é o que mais ajuda agora.
 
 ## Canal 4, e-mail para lista própria
@@ -78,7 +78,7 @@ Empacotador só entrega quando bate 100%.
 
 Na demo, a primeira entrega tirou 74. O Fiscal mostrou exatamente o que faltava, o Criador corrigiu e a versão final aprovou com 100%.
 
-Você pode testar agora, grátis e sem chave: https://pietroemiliano.github.io/esteiraai/
+Você pode testar agora, grátis e sem chave: https://esteirai.github.io/
 
 Se testar, responde este e-mail me contando onde o Fiscal foi justo ou exagerado. É esse retorno que decide os próximos templates.
 

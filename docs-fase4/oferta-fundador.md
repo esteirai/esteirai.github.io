@@ -72,7 +72,7 @@ Serve para entrega com critério verificável: texto, roteiro, plano, checklist,
 - Prazo que não foi testado
 
 ## CTA
-Teste a demo grátis agora, sem chave, e veja uma entrega sair de 74 para 100: https://pietroemiliano.github.io/esteiraai/
+Teste a demo grátis agora, sem chave, e veja uma entrega sair de 74 para 100: https://esteirai.github.io/
 
 Se fizer sentido, entre como fundador por [PREÇO: definir valor do Plano Fundador], pagamento via [PLATAFORMA: definir plataforma de pagamento e checkout], neste link: [LINK: colar link de checkout testado]. Garantia de 7 dias, sem burocracia.
 
