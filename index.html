@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EsteirAI | Equipe de IAs que só entrega com 100%</title>
+<meta name="description" content="Esteira de IAs com fiscalização automática: Arquiteto, Criador, Fiscal e Empacotador trabalham até a entrega bater 100%. Grátis com sua chave Gemini.">
+<meta name="robots" content="index,follow">
+<link rel="canonical" href="https://pietroemiliano.github.io/esteiraai/">
+<meta property="og:url" content="https://pietroemiliano.github.io/esteiraai/">
+<meta property="og:title" content="EsteirAI | Só entrega quando bate 100%">
+<meta property="og:locale" content="pt_BR">
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
+<meta property="og:image" content="https://pietroemiliano.github.io/esteiraai/og-cover.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="EsteirAI, equipe de IAs que só entrega quando bate 100%">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://pietroemiliano.github.io/esteiraai/og-cover.png">
+<meta name="twitter:title" content="EsteirAI | Só entrega quando bate 100%">
+<meta name="twitter:description" content="Equipe de IAs com fiscalização automática até a entrega bater 100%.">
+<meta property="og:description" content="Equipe de IAs em esteira com fiscalização automática. Arquiteto, Criador, Fiscal e Empacotador trabalhando até aprovar 100%.">
+<meta property="og:type" content="website">
+<link rel="stylesheet" href="styles.css">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"SoftwareApplication","name":"EsteirAI","applicationCategory":"BusinessApplication","operatingSystem":"Web","description":"Plataforma web onde múltiplas IAs trabalham em esteira com cargos definidos e fiscalização automática até a entrega atingir 100%.","offers":{"@type":"Offer","price":"0","priceCurrency":"BRL"},"inLanguage":"pt-BR"}
+</script>
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"Preciso pagar para usar o EsteirAI?","acceptedAnswer":{"@type":"Answer","text":"Não. O EsteirAI é gratuito e usa a chave da sua conta no Google AI Studio, portanto o consumo sai da cota associada a essa chave. Na faixa gratuita do Gemini, você pode testar projetos sem pagar, respeitando os limites diários do modelo escolhido. Se a cota acabar, basta aguardar a renovação ou trocar de modelo."}},{"@type":"Question","name":"Minha chave fica segura?","acceptedAnswer":{"@type":"Answer","text":"Sua chave fica salva apenas no armazenamento local do seu navegador e nunca é escrita no código da página. Quando a esteira roda, ela é enviada somente no cabeçalho da chamada oficial para a API do Google Gemini. Você pode limpar a chave a qualquer momento pelo botão Limpar chave, removendo o registro deste navegador."}},{"@type":"Question","name":"O que acontece se a entrega não bater 100%?","acceptedAnswer":{"@type":"Answer","text":"O Fiscal reprova a entrega, mostra o checklist com critérios aprovados e falhos e devolve instruções exatas de correção ao Criador. Esse ciclo se repete automaticamente por até três tentativas, sempre preservando o que já estava correto. Se mesmo assim não bater cem por cento, a esteira pausa, avisa que precisa de intervenção humana e libera a última versão."}}]}
+</script>
+</head>
+<body>
+<header class="topo">
+  <div class="marca"><span class="logo">⚙</span><div><h1>Esteira<span>AI</span></h1><p>Sua equipe de IAs que só entrega quando bate 100%</p></div></div>
+  <div class="ciclo" id="ciclo">Ciclo de Revisão: 0/3</div>
+</header>
+
+<nav class="pipeline" aria-label="Cargos da esteira">
+  <div class="cargo" data-cargo="arquiteto"><b>1</b><span>Arquiteto<small>PM</small></span></div><i>→</i>
+  <div class="cargo" data-cargo="criador"><b>2</b><span>Criador<small>Executor</small></span></div><i>→</i>
+  <div class="cargo" data-cargo="fiscal"><b>3</b><span>Fiscal<small>Auditor QA</small></span></div><i>→</i>
+  <div class="cargo" data-cargo="empacotador"><b>4</b><span>Empacotador<small>Entrega Final</small></span></div>
+</nav>
+
+<main>
+<section class="card">
+  <h2>🔑 Sua chave Gemini (BYOK)</h2>
+  <p class="muted">A chave fica só no seu navegador (localStorage). Nada é enviado para servidor nosso, porque não existe servidor nosso.</p>
+  <div class="row">
+    <input type="password" id="apiKey" placeholder="Cole sua chave do Google AI Studio" autocomplete="off">
+    <button id="salvarChave" class="btn">Salvar</button>
+    <button id="limparChave" class="btn ghost">Limpar chave</button>
+  </div>
+  <p id="chaveStatus" class="status"></p>
+  <details>
+    <summary>Como pegar sua chave grátis em 60 segundos</summary>
+    <ol>
+      <li>Acesse <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">aistudio.google.com/apikey</a> e entre com sua conta Google.</li>
+      <li>Clique em <b>Create API key</b> (Criar chave de API).</li>
+      <li>Escolha ou crie um projeto e confirme.</li>
+      <li>Copie a chave gerada e cole no campo acima. Clique em Salvar.</li>
+      <li>Pronto. A faixa gratuita tem cota diária; se acabar, volta no dia seguinte.</li>
+    </ol>
+  </details>
+  <label class="lbl">Modelo
+    <select id="modelo">
+      <option value="gemini-2.5-flash" selected>gemini-2.5-flash (padrão)</option>
+      <option value="gemini-2.5-flash-lite">gemini-2.5-flash-lite (mais rápido)</option>
+      <option value="gemini-2.5-pro">gemini-2.5-pro (mais forte)</option>
+      <option value="gemini-2.0-flash">gemini-2.0-flash</option>
+    </select>
+  </label>
+</section>
+
+<section class="card">
+  <h2>🚀 Novo projeto</h2>
+  <label class="lbl">Template da esteira
+    <select id="template">
+      <option value="plano">Plano de Ação + Projeto Completo</option>
+      <option value="vendas">Página de Vendas (Copy + Estrutura)</option>
+      <option value="conteudo">Estratégia de Conteúdo (7 dias)</option>
+    </select>
+  </label>
+  <label class="lbl">O que você quer criar?
+    <textarea id="pedido" rows="6" placeholder="Descreva com detalhes: objetivo, público, prazo, restrições, o que não pode faltar..."></textarea>
+  </label>
+  <div class="row">
+    <button id="iniciar" class="btn primary big">▶ Iniciar Esteira</button>
+    <button id="cancelar" class="btn danger big" disabled>■ Cancelar / Parar Esteira</button>
+    <button id="demo" class="btn big" type="button">⚡ Ver Demo (sem chave)</button>
+  </div>
+  <p id="erro" class="erro" role="alert"></p>
+</section>
+
+<section>
+  <h2 class="secao">🛠 Sala de Guerra</h2>
+  <div id="feed"><p class="muted vazio">Nenhuma esteira rodando ainda. Configure a chave, descreva o projeto e aperte Iniciar.</p></div>
+</section>
+
+<section class="card entrega" id="entregaCard" hidden>
+  <h2>📦 Entrega Final</h2>
+  <div class="row">
+    <button id="copiar" class="btn">Copiar Markdown</button>
+    <button id="baixar" class="btn">Baixar arquivo .md</button>
+    <button id="imprimir" class="btn ghost" type="button">Imprimir / Salvar PDF</button>
+    <span id="copiado" class="status"></span>
+  </div>
+  <pre id="entrega"></pre>
+</section>
+<section class="card" id="historicoCard">
+  <h2>🕒 Histórico recente</h2>
+  <div id="historico"><p class="muted">Nenhuma entrega salva ainda neste navegador.</p></div>
+  <button id="limparHistorico" class="btn ghost" type="button">Limpar histórico</button>
+</section>
+<section class="card">
+  <h2>Por que usar o EsteirAI?</h2>
+  <div class="tabelaWrap"><table class="comparativo">
+    <thead><tr><th></th><th>Chat de IA Comum</th><th>EsteirAI</th></tr></thead>
+    <tbody>
+      <tr><td>Controle de Qualidade</td><td>Você, na mão</td><td>Fiscal QA automático contra 5 critérios</td></tr>
+      <tr><td>Retrabalho</td><td>Você pede de novo e torce</td><td>Devolve ao Criador com correção exata, até 3 ciclos</td></tr>
+      <tr><td>Critérios Auditáveis</td><td>“Parece bom”</td><td>Nota 100/100 com checklist item a item</td></tr>
+      <tr><td>Entrega</td><td>Texto solto na conversa</td><td>Markdown limpo: copiar, baixar .md ou imprimir em PDF</td></tr>
+      <tr><td>Custo Inicial</td><td>Assinatura ou cota escondida</td><td>Grátis com sua chave Gemini (BYOK)</td></tr>
+    </tbody>
+  </table></div>
+</section>
+<section class="card" id="planos">
+  <h2>💎 Planos e Acesso Fundador</h2>
+  <div class="planos">
+    <article class="plano"><h3>Grátis (BYOK no navegador)</h3><p class="preco">R$ 0</p><ul><li>3 templates e Sala de Guerra</li><li>Loop até 100%, histórico, .md e PDF</li><li>Sua chave, sua cota, sem cadastro</li></ul><a class="btn" href="#pedido">Usar agora</a></article>
+    <article class="plano destaque"><h3>Acesso Fundador (Lançamento)</h3><p class="preco">Lote Fundador · Pagamento único</p><ul><li>+10 templates</li><li>Editor livre de cargos e critérios</li><li>Suporte prioritário e atualizações do MVP</li></ul><button id="ctaFundador" class="btn primary" type="button">Quero ser Fundador</button><p id="checkoutStatus" class="status" role="status"></p></article>
+  </div>
+</section>
+<section class="card"><h2>Como funciona o EsteirAI (Perguntas Frequentes)</h2><details><summary>Preciso pagar para usar o EsteirAI?</summary><p>Não. O EsteirAI é gratuito e usa a chave da sua conta no Google AI Studio, portanto o consumo sai da cota associada a essa chave. Na faixa gratuita do Gemini, você pode testar projetos sem pagar, respeitando os limites diários do modelo escolhido. Se a cota acabar, basta aguardar a renovação ou trocar de modelo.</p></details><details><summary>Minha chave fica segura?</summary><p>Sua chave fica salva apenas no armazenamento local do seu navegador e nunca é escrita no código da página. Quando a esteira roda, ela é enviada somente no cabeçalho da chamada oficial para a API do Google Gemini. Você pode limpar a chave a qualquer momento pelo botão Limpar chave, removendo o registro deste navegador.</p></details><details><summary>O que acontece se a entrega não bater 100%?</summary><p>O Fiscal reprova a entrega, mostra o checklist com critérios aprovados e falhos e devolve instruções exatas de correção ao Criador. Esse ciclo se repete automaticamente por até três tentativas, sempre preservando o que já estava correto. Se mesmo assim não bater cem por cento, a esteira pausa, avisa que precisa de intervenção humana e libera a última versão.</p></details></section>
+</main>
+<footer>EsteirAI v0.2 · Roda 100% no seu navegador · Sua chave, sua cota, seu projeto.</footer>
+<script src="app.js"></script>
+</body>
+</html>

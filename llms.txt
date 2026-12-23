@@ -1,0 +1,21 @@
+# EsteirAI
+
+> Plataforma web onde múltiplas IAs trabalham em esteira com cargos definidos e fiscalização automática até a entrega atingir 100%.
+
+## Cargos
+- Arquiteto: plano e 5 critérios objetivos.
+- Criador: entregável e correções.
+- Fiscal: auditoria item a item, nota e feedback exato.
+- Empacotador: Markdown final só com 100/100.
+
+## Loop
+- Reprovação devolve ao Criador, máximo de 3 tentativas.
+- Demo sem chave mostra reprovação 74/100, correção e aprovação 100/100.
+
+## Privacidade e planos
+- Grátis com chave Gemini do usuário (BYOK), salva só no navegador.
+- Plano Fundador em lançamento, pagamento único.
+- Casos de uso: plano de ação, página de vendas e estratégia de conteúdo.
+
+## Páginas
+- [EsteirAI](https://pietroemiliano.github.io/esteiraai/): aplicativo e página de vendas.
