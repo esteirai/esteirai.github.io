@@ -11,15 +11,15 @@ URL oficial: https://esteirai.github.io/
 - Empacotador: Markdown final só com 100/100.
 
 ## Recursos
-- 9 templates clicáveis: plano de ação, página de vendas, conteúdo 7 dias, vídeo curto, proposta comercial, e-mails, plano de estudos, produto digital e criar sistemas. Modo Ponte sem chave, IA por cargo, regras livres do Arquiteto, arquivo ou texto de referência, tentativas configuráveis de 1 a 5 e favoritos locais em esteirai_favoritos.
+- 9 templates clicáveis: plano de ação, página de vendas, conteúdo 7 dias, vídeo curto, proposta comercial, e-mails, plano de estudos, produto digital e criar sistemas. Chave Universal BYOK Gemini ou OpenRouter, IA por cargo com modelo e ID personalizado, fallback de até 2 modelos em erro 429, 404 ou 5xx, regras livres do Arquiteto, arquivo ou texto de referência, tentativas configuráveis de 1 a 5 e favoritos locais em esteirai_favoritos.
 - Critérios extras opcionais até 3, incorporados à quantidade escolhida de critérios oficiais do Fiscal.
-- Demo sem chave mostra reprovação 74/100, correção e aprovação 100/100.
+- Demo sem chave do template Criar Sistemas, com 8 critérios, mostra reprovação 74/100, nova reprovação 96/100, correção e aprovação 100/100.
 - Histórico local das últimas 5 entregas, com trecho do pedido e exclusão individual.
 - Exportação da entrega e do relatório em Markdown.
 - Métricas locais sem rastreio externo.
 
 ## Privacidade e planos
-- Grátis com chave Gemini do usuário (BYOK), salva só no navegador.
+- Grátis com chave Gemini ou OpenRouter do usuário (BYOK), salva só no navegador, sem chave escrita no código. Consumo e cota são da conta do usuário em cada provedor.
 - Acesso Fundador: R$ 47,00 pagamento único, 50 vagas, garantia de 7 dias, pacote digital de 4 arquivos, app gratuito BYOK sem chave inclusa, checkout em preparação, lista de espera aberta em https://docs.google.com/forms/d/e/1FAIpQLScUiroA-yDhG-QUSJ0eaDvibyJcggy4YK5G1Xk4zugAu2Uqqw/viewform
 
 ## Páginas

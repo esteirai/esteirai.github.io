@@ -38,35 +38,51 @@ function renderMetricas(){const box=$("metricas");if(!box)return;const m=lerMetr
 function renderTemplates(){const box=$("templates");if(!box)return;box.innerHTML="";TEMPLATE_CARDS.forEach(([valor,titulo,desc])=>{const b=document.createElement("button");b.type="button";b.className="templateBtn"+($("template").value===valor?" ativo":"");b.innerHTML="<b>"+esc(titulo)+"</b><small>"+esc(desc)+"</small>";b.onclick=()=>{$("template").value=valor;renderTemplates();metrica("template_"+valor);$("pedido").focus();};box.appendChild(b);});}
 
 
-/* ---------- BYOK ---------- */
-let chaveMemoria="";
-const storage={
- get(){try{return localStorage.getItem("esteiraai_gemini_key")||"";}catch(e){return chaveMemoria;}},
- set(v){chaveMemoria=v;try{localStorage.setItem("esteiraai_gemini_key",v);return true;}catch(e){return false;}},
- remove(){chaveMemoria="";try{localStorage.removeItem("esteiraai_gemini_key");}catch(e){}}
-};
-function chaveSalva(){return storage.get();}
-function atualizarChaveStatus(){
-  $("chaveStatus").textContent = chaveSalva() ? "✓ Chave salva neste navegador." : "Nenhuma chave salva ainda.";
-  if (chaveSalva()) $("apiKey").placeholder = "Chave salva (cole outra para trocar)";
+/* ---------- Chave Universal BYOK: Gemini + OpenRouter ----------
+   Nenhuma chave escrita no codigo: as chaves vem do usuario e ficam
+   somente no localStorage deste navegador (ou na memoria da sessao). */
+function criarStorageChave(storageKey){
+  let memoria="";
+  return {
+    get(){try{return localStorage.getItem(storageKey)||memoria||"";}catch(e){return memoria;}},
+    set(v){memoria=v;try{localStorage.setItem(storageKey,v);return true;}catch(e){return false;}},
+    remove(){memoria="";try{localStorage.removeItem(storageKey);}catch(e){}}
+  };
 }
-$("salvarChave").onclick = () => {
-  const v = $("apiKey").value.trim();
-  if (!v) { $("chaveStatus").textContent = "Cole a chave antes de salvar."; return; }
-  const persistiu=storage.set(v); if(!persistiu)$("chaveStatus").textContent="Chave guardada só nesta sessão, navegador bloqueou armazenamento.";
-  $("apiKey").value = "";
-  if(persistiu)atualizarChaveStatus();
-};
-let timerChave;
-$("apiKey").addEventListener("paste",()=>setTimeout(()=>{if($("apiKey").value.trim())$("salvarChave").click();},0));
-$("apiKey").addEventListener("input",()=>{clearTimeout(timerChave);timerChave=setTimeout(()=>{if($("apiKey").value.trim().length>=20)$("salvarChave").click();},900);});
-$("limparChave").onclick = () => {
-  storage.remove();
-  $("apiKey").value = "";
-  $("apiKey").placeholder = "Cole sua chave do Google AI Studio";
-  atualizarChaveStatus();
-};
-atualizarChaveStatus();
+const storageGemini=criarStorageChave("esteiraai_gemini_key");
+const storageOpenRouter=criarStorageChave("esteirai_openrouter_key");
+function chaveGeminiSalva(){return storageGemini.get();}
+function chaveOpenRouterSalva(){return storageOpenRouter.get();}
+function temAlgumaChave(){return Boolean(chaveGeminiSalva()||chaveOpenRouterSalva());}
+function ligarCampoChave(cfg){
+  const atualizar=()=>{
+    $(cfg.status).textContent=cfg.storage.get()?"✓ Chave salva neste navegador.":"Nenhuma chave salva ainda.";
+    if(cfg.storage.get())$(cfg.campo).placeholder="Chave salva (cole outra para trocar)";
+  };
+  const salvar=()=>{
+    const v=$(cfg.campo).value.trim();
+    if(!v){$(cfg.status).textContent="Cole a chave antes de salvar.";return;}
+    const persistiu=cfg.storage.set(v);
+    $(cfg.campo).value="";
+    if(persistiu)atualizar();
+    else $(cfg.status).textContent="Chave guardada só nesta sessão, navegador bloqueou armazenamento.";
+  };
+  $(cfg.salvar).onclick=salvar;
+  let timer;
+  $(cfg.campo).addEventListener("paste",()=>setTimeout(()=>{if($(cfg.campo).value.trim())salvar();},0));
+  $(cfg.campo).addEventListener("input",()=>{clearTimeout(timer);timer=setTimeout(()=>{if($(cfg.campo).value.trim().length>=20)salvar();},900);});
+  $(cfg.limpar).onclick=()=>{cfg.storage.remove();$(cfg.campo).value="";$(cfg.campo).placeholder=cfg.placeholder;atualizar();};
+  atualizar();
+  return {salvar,atualizar};
+}
+const campoGemini=ligarCampoChave({campo:"apiKey",salvar:"salvarChave",limpar:"limparChave",status:"chaveStatus",storage:storageGemini,placeholder:"Cole sua chave Gemini"});
+const campoOpenRouter=ligarCampoChave({campo:"openRouterKey",salvar:"salvarChaveOpenRouter",limpar:"limparChaveOpenRouter",status:"chaveOpenRouterStatus",storage:storageOpenRouter,placeholder:"Cole sua chave OpenRouter"});
+function capturarChavesDigitadas(){
+  [["apiKey",storageGemini,campoGemini],["openRouterKey",storageOpenRouter,campoOpenRouter]].forEach(([campo,storage,controle])=>{
+    const v=$(campo).value.trim();
+    if(v){storage.set(v);$(campo).value="";controle.atualizar();}
+  });
+}
 
 /* ---------- Parse JSON resiliente ---------- */
 function parseJSON(texto){
@@ -83,105 +99,131 @@ function parseJSON(texto){
   throw new Error("O Fiscal não retornou JSON válido. Tente rodar de novo.");
 }
 
-/* ---------- Chamada Gemini ---------- */
-async function chamarGemini(prompt, signal, jsonMode=false, modeloOverride=""){
-  const key = chaveSalva();
-  if (!key) throw new Error("Salve sua chave Gemini antes de iniciar a esteira, ou use o Modo Ponte sem chave.");
-  const modelo = modeloOverride || $("modelo").value;
-  const url = "https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(modelo) + ":generateContent";
+/* ---------- Provedores: Gemini e OpenRouter, com fallback ---------- */
+function erroComStatus(mensagem,status){const e=new Error(mensagem);e.status=status;return e;}
+function statusRetentavel(status){return status===0||status===429||status===404||(status>=500&&status<=599);}
+async function chamarGemini(prompt,signal,jsonMode=false,modelo=""){
+  const key=chaveGeminiSalva();
+  if(!key)throw new Error("Salve sua chave Gemini ou OpenRouter antes de iniciar a esteira.");
+  const url="https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(modelo||$("modelo").value)+":generateContent";
   let resp;
-  try {
-    resp = await fetch(url, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "x-goog-api-key": key },
-      body: JSON.stringify({contents:[{parts:[{text:prompt}]}],...(jsonMode?{generationConfig:{responseMimeType:"application/json",temperature:0.1}}:{})}),
-      signal
-    });
-  } catch(e){
-    if (e.name === "AbortError") throw e;
-    throw new Error("Erro de rede ao falar com a Gemini. Confira sua internet e tente de novo.");
+  try{
+    resp=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json","x-goog-api-key":key},
+      body:JSON.stringify({contents:[{parts:[{text:prompt}]}],...(jsonMode?{generationConfig:{responseMimeType:"application/json",temperature:0.1}}:{})}),signal});
+  }catch(e){
+    if(e.name==="AbortError")throw e;
+    throw erroComStatus("Erro de rede ao falar com a Gemini (0). Confira sua internet e tente de novo.",0);
   }
-  if (!resp.ok){
-    let detalhe = "";
-    try { detalhe = (await resp.json())?.error?.message || ""; } catch(e){}
-    if (resp.status === 400 || resp.status === 403)
-      throw new Error("Chave inválida ou sem permissão (" + resp.status + "). Confira a chave no AI Studio. " + detalhe);
-    if (resp.status === 429)
-      throw new Error("Limite de cota atingido (429). A faixa gratuita reseta depois; aguarde ou troque de modelo. " + detalhe);
-    throw new Error("Erro da API Gemini (" + resp.status + "). " + detalhe);
+  if(!resp.ok){
+    let detalhe="";try{detalhe=(await resp.json())?.error?.message||"";}catch(e){}
+    if(resp.status===400||resp.status===403)throw erroComStatus("Chave Gemini inválida ou sem permissão ("+resp.status+"). Confira a chave no AI Studio. "+detalhe,resp.status);
+    if(resp.status===429)throw erroComStatus("Limite de cota Gemini atingido (429). "+detalhe,429);
+    if(resp.status===404)throw erroComStatus("Modelo Gemini não encontrado (404): "+(modelo||$("modelo").value)+". "+detalhe,404);
+    throw erroComStatus("Erro da API Gemini ("+resp.status+"). "+detalhe,resp.status);
   }
-  const data = await resp.json();
-  const texto = data?.candidates?.[0]?.content?.parts?.map(p => p.text || "").join("") || "";
-  if (!texto) throw new Error("A Gemini retornou resposta vazia (possível bloqueio de segurança). Reformule o pedido.");
+  const data=await resp.json();
+  const texto=data?.candidates?.[0]?.content?.parts?.map(x=>x.text||"").join("")||"";
+  if(!texto)throw new Error("A Gemini retornou resposta vazia (possível bloqueio de segurança). Reformule o pedido.");
   return texto;
 }
+async function chamarOpenRouter(prompt,signal,jsonMode=false,modelo=""){
+  const key=chaveOpenRouterSalva();
+  if(!key)throw new Error("Salve sua chave OpenRouter ou Gemini antes de iniciar a esteira.");
+  const modeloFinal=modelo||modeloOpenRouterGeral();
+  let resp;
+  try{
+    resp=await fetch("https://openrouter.ai/api/v1/chat/completions",{method:"POST",
+      headers:{"Content-Type":"application/json","Authorization":"Bearer "+key,"HTTP-Referer":"https://esteirai.github.io/","X-Title":"EsteirAI"},
+      body:JSON.stringify({model:modeloFinal,messages:[{role:"user",content:prompt}],...(jsonMode?{temperature:0.1}:{})}),signal});
+  }catch(e){
+    if(e.name==="AbortError")throw e;
+    throw erroComStatus("Erro de rede ao falar com o OpenRouter (0). Confira sua internet e tente de novo.",0);
+  }
+  if(!resp.ok){
+    let detalhe="";try{const j=await resp.json();detalhe=j?.error?.message||j?.message||"";}catch(e){}
+    if(resp.status===401||resp.status===403)throw erroComStatus("Chave OpenRouter inválida ou sem permissão ("+resp.status+"). Confira a chave e o saldo/modelo na sua conta. "+detalhe,resp.status);
+    if(resp.status===429)throw erroComStatus("Limite do OpenRouter atingido (429) para "+modeloFinal+". "+detalhe,429);
+    if(resp.status===404)throw erroComStatus("Modelo OpenRouter não encontrado (404): "+modeloFinal+". Confira o ID personalizado. "+detalhe,404);
+    throw erroComStatus("Erro da API OpenRouter ("+resp.status+"). "+detalhe,resp.status);
+  }
+  const data=await resp.json();
+  const conteudo=data?.choices?.[0]?.message?.content;
+  const texto=Array.isArray(conteudo)?conteudo.map(x=>x?.text||"").join(""):String(conteudo||"");
+  if(!texto)throw new Error("O OpenRouter retornou resposta vazia para "+modeloFinal+". Reformule o pedido ou troque de modelo.");
+  return texto;
+}
+function modeloOpenRouterGeral(){
+  const personalizado=$("modeloOpenRouterPersonalizado")?.value.trim();
+  return personalizado||$("modeloOpenRouter")?.value||"openrouter/free";
+}
 
-
-/* ---------- v2: Modo Ponte, IA por cargo, referência ---------- */
+/* ---------- IA por cargo: provedor, modelo e ID personalizado ---------- */
 const OPCOES_CARGO=[
- ["api:padrao","API Gemini: modelo geral"],
- ["api:gemini-2.5-flash","API Gemini: gemini-2.5-flash"],
- ["api:gemini-2.5-flash-lite","API Gemini: gemini-2.5-flash-lite (rápido)"],
- ["api:gemini-2.5-pro","API Gemini: gemini-2.5-pro (forte)"],
- ["api:gemini-2.0-flash","API Gemini: gemini-2.0-flash"],
- ["ponte:ChatGPT","Modo Ponte: ChatGPT"],
- ["ponte:Claude","Modo Ponte: Claude"],
- ["ponte:Gemini (web)","Modo Ponte: Gemini (web)"],
- ["ponte:Outra IA","Modo Ponte: outra IA"]
+ ["padrao","Modelo geral Gemini"],
+ ["gemini:gemini-2.5-flash","Gemini: gemini-2.5-flash"],
+ ["gemini:gemini-2.5-flash-lite","Gemini: gemini-2.5-flash-lite (rápido)"],
+ ["gemini:gemini-2.5-pro","Gemini: gemini-2.5-pro (forte)"],
+ ["gemini:gemini-2.0-flash","Gemini: gemini-2.0-flash"],
+ ["openrouter:padrao","OpenRouter: modelo geral"],
+ ["openrouter:openrouter/free","OpenRouter: openrouter/free (gratuito)"]
 ];
 document.querySelectorAll(".modeloCargo").forEach(sel=>{
   sel.innerHTML=OPCOES_CARGO.map(([v,r])=>'<option value="'+v+'">'+r+"</option>").join("");
 });
 function escolhaCargo(cargo){
   const sel=document.querySelector('.modeloCargo[data-cargo="'+cargo+'"]');
-  const valor=sel?sel.value:"api:padrao";
-  const [tipo,...resto]=valor.split(":");
-  return {tipo,detalhe:resto.join(":")};
+  const personalizado=document.querySelector('.modeloPersonalizado[data-cargo="'+cargo+'"]')?.value.trim()||"";
+  const valor=sel?sel.value:"padrao";
+  if(valor==="padrao")return {provedor:"gemini",modelo:personalizado||$("modelo").value,personalizado};
+  const corte=valor.indexOf(":");
+  const provedor=valor.slice(0,corte),detalhe=valor.slice(corte+1);
+  const modelo=personalizado||(detalhe==="padrao"?modeloOpenRouterGeral():detalhe);
+  return {provedor,modelo,personalizado};
 }
-function cargoEhPonte(cargo){
-  return $("modoExecucao").value==="ponte" || escolhaCargo(cargo).tipo==="ponte";
-}
-function precisaChave(){
-  return ["arquiteto","criador","fiscal","empacotador"].some(c=>!cargoEhPonte(c));
-}
-let ponteResolver=null,ponteRejecter=null;
-function fecharPonte(){ $("ponteCard").hidden=true; ponteResolver=null; ponteRejecter=null; }
-function pedirPonte(cargoRotulo,iaNome,prompt,signal){
-  return new Promise((resolve,reject)=>{
-    ponteResolver=resolve; ponteRejecter=reject;
-    $("ponteTitulo").textContent=cargoRotulo+" via "+iaNome;
-    $("ponteInstrucao").textContent="Copie o prompt abaixo, cole no "+iaNome+", copie a resposta inteira e cole de volta. A esteira só continua com a sua resposta, e o Fiscal continua exigindo 100/100.";
-    $("pontePrompt").value=prompt;
-    $("ponteResposta").value="";
-    $("ponteErro").textContent=""; $("ponteCopiado").textContent="";
-    $("ponteCard").hidden=false;
-    $("ponteCard").scrollIntoView({behavior:"smooth"});
-    if(signal){
-      if(signal.aborted){fecharPonte();reject(new DOMException("Cancelado","AbortError"));return;}
-      signal.addEventListener("abort",()=>{fecharPonte();reject(new DOMException("Cancelado","AbortError"));},{once:true});
-    }
+function chaveDoProvedor(provedor){return provedor==="openrouter"?chaveOpenRouterSalva():chaveGeminiSalva();}
+function candidatosDoCargo(cargo){
+  const escolha=escolhaCargo(cargo);
+  const primario={provedor:escolha.provedor,modelo:escolha.modelo};
+  const alternativos=[
+    {provedor:"gemini",modelo:"gemini-2.5-flash-lite"},
+    {provedor:"openrouter",modelo:modeloOpenRouterGeral()},
+    {provedor:"gemini",modelo:$("modelo").value},
+    {provedor:"openrouter",modelo:"openrouter/free"},
+    {provedor:"gemini",modelo:"gemini-2.0-flash"}
+  ];
+  const vistos=new Set(),lista=[];
+  [primario,...alternativos].forEach(c=>{
+    const chave=c.provedor+":"+c.modelo;
+    if(vistos.has(chave)||!chaveDoProvedor(c.provedor))return;
+    vistos.add(chave);lista.push(c);
   });
+  /* Primario + no maximo 2 modelos de fallback. */
+  return lista.slice(0,3);
 }
-$("ponteCopiar").onclick=async()=>{
-  try{await navigator.clipboard.writeText($("pontePrompt").value);$("ponteCopiado").textContent="✓ Prompt copiado!";}
-  catch(e){$("pontePrompt").select();$("ponteCopiado").textContent="Prompt selecionado, copie com Ctrl+C.";}
-};
-$("ponteContinuar").onclick=()=>{
-  const resp=$("ponteResposta").value.trim();
-  if(!resp){$("ponteErro").textContent="Cole a resposta da IA externa antes de continuar.";return;}
-  const resolve=ponteResolver; fecharPonte(); metrica("ponte");
-  if(resolve)resolve(resp);
-};
 const ROTULOS_CARGO={arquiteto:"Arquiteto / PM",criador:"Criador / Executor",fiscal:"Fiscal / Auditor QA",empacotador:"Empacotador Final"};
 async function chamarCargo(cargo,prompt,signal,jsonMode=false){
-  if(cargoEhPonte(cargo)){
-    const escolha=escolhaCargo(cargo);
-    const ia=escolha.tipo==="ponte"?escolha.detalhe:"sua IA";
-    return pedirPonte(ROTULOS_CARGO[cargo],ia,prompt,signal);
+  const candidatos=candidatosDoCargo(cargo);
+  if(!candidatos.length)throw new Error("Cole sua chave Gemini ou OpenRouter no topo antes de iniciar a esteira.");
+  let ultimoErro=null;
+  for(let i=0;i<candidatos.length;i++){
+    const c=candidatos[i];
+    try{
+      return c.provedor==="openrouter"
+        ? await chamarOpenRouter(prompt,signal,jsonMode,c.modelo)
+        : await chamarGemini(prompt,signal,jsonMode,c.modelo);
+    }catch(e){
+      if(e.name==="AbortError")throw e;
+      ultimoErro=e;
+      const temProximo=i<candidatos.length-1;
+      if(!temProximo||!statusRetentavel(e.status))throw e;
+      const proximo=candidatos[i+1];
+      metrica("fallback");
+      card("Fallback de modelo: "+ROTULOS_CARGO[cargo],'<span class="badge amarelo">Fallback '+(i+1)+"/2</span>","alerta",
+        "<p>"+esc(c.provedor==="openrouter"?"OpenRouter":"Gemini")+" · "+esc(c.modelo)+" "+(e.status===0?"teve erro de rede":"respondeu "+esc(String(e.status)))+
+        ". Tentando "+esc(proximo.provedor==="openrouter"?"OpenRouter":"Gemini")+" · "+esc(proximo.modelo)+".</p>");
+    }
   }
-  const escolha=escolhaCargo(cargo);
-  const modelo=escolha.detalhe==="padrao"?"":escolha.detalhe;
-  return chamarGemini(prompt,signal,jsonMode,modelo);
+  throw ultimoErro||new Error("Nenhum modelo respondeu.");
 }
 function contextoReferencia(){
   const texto=$("textoReferencia").value.trim();
@@ -271,15 +313,8 @@ $("cancelar").onclick = () => { if (controller) controller.abort(); };
 $("iniciar").onclick = async () => {
   const pedido = $("pedido").value.trim();
   $("erro").textContent = "";
-  const chaveDigitada = $("apiKey").value.trim();
-  if (chaveDigitada){
-    clearTimeout(timerChave);
-    const persistiu = storage.set(chaveDigitada);
-    $("apiKey").value = "";
-    if (persistiu) atualizarChaveStatus();
-    else $("chaveStatus").textContent = "Chave guardada só nesta sessão, navegador bloqueou armazenamento.";
-  }
-  if (precisaChave() && !chaveSalva()){ $("erro").textContent = "Cole sua chave Gemini no campo no topo, ou troque para o Modo Ponte sem chave."; return; }
+  capturarChavesDigitadas();
+  if (!temAlgumaChave()){ $("erro").textContent = "Cole sua chave Gemini ou OpenRouter no topo para iniciar. A demo roda sem chave."; return; }
   if (!pedido){ $("erro").textContent = "Descreva o que você quer criar."; return; }
 
   const criteriosExtras=[...document.querySelectorAll(".criterioExtra")].map(i=>i.value.trim()).filter(Boolean).slice(0,3);
@@ -287,7 +322,7 @@ $("iniciar").onclick = async () => {
   const referencia=contextoReferencia();
   const maxTentativas=tentativasConfig();
   const qtdSelecionada=qtdRegrasConfig();
-  const metaBase={modo:$("modoExecucao").value==="ponte"?"Modo Ponte":"API Gemini BYOK",tentativas:maxTentativas,qtdRegras:qtdSelecionada||"automático",temReferencia:Boolean(referencia)};
+  const metaBase={modo:(chaveGeminiSalva()&&chaveOpenRouterSalva()?"BYOK Gemini + OpenRouter":chaveOpenRouterSalva()?"BYOK OpenRouter":"BYOK Gemini"),tentativas:maxTentativas,qtdRegras:qtdSelecionada||"automático",temReferencia:Boolean(referencia)};
   const templateNome = $("template").selectedOptions[0].textContent;
   const templateGuia = TEMPLATES[$("template").value];
   metrica("inicio");
@@ -405,7 +440,6 @@ $("iniciar").onclick = async () => {
     setCargo("empacotador", "ok");
     metrica("aprovado");mostrarEntrega(final,{template:templateNome,nota:100,pedido,criteriosExtras,...metaBase});
   } catch(e){
-    fecharPonte();
     resetCargos();
     if(cardAtual){finalizarCard(cardAtual,e.name==="AbortError"?"Execução interrompida":"Execução falhou",'<span class="badge '+(e.name==="AbortError"?"amarelo":"vermelho")+'">Parado</span>',e.name==="AbortError"?"alerta":"reprovado","<p>Spinner encerrado.</p>");}
     if (e.name === "AbortError"){
@@ -514,24 +548,36 @@ $("favoritar").onclick=()=>{
 $("limparFavoritos").onclick=()=>salvarFavoritos([]);
 renderFavoritos();
 
+const DEMO_CRITERIOS=[
+ "Arquitetura e stack justificadas",
+ "Modelo de dados com relacionamentos e integridade",
+ "API, telas e fluxos principais",
+ "Autenticação e permissões por perfil",
+ "Regras de negócio e prevenção de conflito de agenda",
+ "Segurança, LGPD e auditoria",
+ "Testes, deploy e observabilidade",
+ "MVP, fora de escopo e roadmap"
+];
+function demoChecklist(falhas){
+ return DEMO_CRITERIOS.map((criterio,i)=>falhas[i]
+  ? {criterio,passou:false,obs:falhas[i]}
+  : {criterio,passou:true,obs:"Atendido na versão avaliada."});
+}
 const DEMO={
- plano:"QUANTIDADE_CRITERIOS: 5\nProjeto Demo: Lançamento de Micro-SaaS de agendamento para clínicas. Plano: página de vendas do Micro-SaaS.\n\nCritérios de aprovação:\n1. Headline com benefício e cidade.\n2. Preço e plano mensal explícitos.\n3. Prova social com número.\n4. CTA único e direto.\n5. FAQ com implantação e cancelamento.",
- v1:"Headline: Sistema de agendamento para clínicas. Mais de 120 clínicas já usam. CTA: Começar agora. FAQ: implantação assistida e cancelamento sem multa.",
- checklist74:[
-  {criterio:"Headline com benefício e cidade",passou:false,obs:"Sem cidade e benefício genérico."},
-  {criterio:"Preço e plano mensal explícitos",passou:false,obs:"Nenhum preço informado."},
-  {criterio:"Prova social com número",passou:true,obs:"Número presente."},
-  {criterio:"CTA único e direto",passou:true,obs:"“Começar agora” é direto."},
-  {criterio:"FAQ com implantação e cancelamento",passou:true,obs:"Implantação e cancelamento cobertos."}],
- feedback:"Corrija só o que falhou: headline citando Uberlândia e o benefício de reduzir faltas, e preço do plano mensal explícito. Preserve prova social, CTA único e FAQ, que já passaram.",
- v2:"Headline: Clínicas de Uberlândia reduzem faltas com agendamento automático. Plano mensal de R$ 119,90. Mais de 120 clínicas já usam. CTA: Começar agora. FAQ: implantação assistida e cancelamento sem multa.",
- checklist100:[
-  {criterio:"Headline com benefício e cidade",passou:true,obs:"Reduzir faltas em Uberlândia."},
-  {criterio:"Preço e plano mensal explícitos",passou:true,obs:"R$ 119,90 por mês."},
-  {criterio:"Prova social com número",passou:true,obs:"Mais de 120 clínicas."},
-  {criterio:"CTA único e direto",passou:true,obs:"Um único CTA."},
-  {criterio:"FAQ com implantação e cancelamento",passou:true,obs:"Implantação e cancelamento cobertos."}],
- final:"# Clínicas de Uberlândia reduzem faltas com agendamento automático\n\nPlano mensal de **R$ 119,90**.\n\nMais de 120 clínicas já usam.\n\n**CTA:** Começar agora.\n\n## FAQ\n- Implantação assistida.\n- Cancelamento sem multa."
+ plano:"QUANTIDADE_CRITERIOS: 8\nProjeto Demo: Criar Sistemas. SaaS de agendamento para rede de clínicas com várias unidades, profissionais, convênios e lembretes.\n\nCritérios de aprovação:\n"+DEMO_CRITERIOS.map((c,i)=>(i+1)+". "+c+".").join("\n"),
+ etapas:[
+  {nota:74,
+   texto:"# Sistema de agendamento para clínicas\n\n## Arquitetura\nAplicação web responsiva com API REST e banco relacional, escolhidos para separar agenda, cadastro e notificações e escalar por unidade.\n\n## Dados\nTabelas: unidades, profissionais, pacientes, serviços e agendamentos, com chaves estrangeiras entre elas.\n\n## API e telas\nTelas de agenda do dia, cadastro de paciente e confirmação. Endpoints para listar horários, criar e cancelar agendamento.\n\n## Acesso\nLogin por e-mail e senha para a equipe da clínica.\n\n## Regras\nUm profissional não pode ter dois agendamentos no mesmo horário.\n\n## Segurança\nConexão HTTPS e senha com hash.\n\n## Entrega\nPublicar a primeira versão e acompanhar erros relatados pelos usuários.\n\n## MVP\nAgenda, cadastro e lembrete simples. Pagamento online fica para depois.",
+   checklist:demoChecklist({1:"Sem unicidade nem regra para profissional atender em mais de uma unidade.",3:"Sem perfis nem permissões: recepção, profissional e administrador misturados.",4:"Não trata duração variável, bloqueio, encaixe nem concorrência de duas reservas simultâneas.",5:"Sem consentimento, retenção, trilha de auditoria nem acesso mínimo a dados de saúde.",6:"Sem testes automatizados, ambiente de homologação, backup, métricas nem alertas."}),
+   feedback:"Corrija os 5 itens falhos sem regredir arquitetura, API/telas e MVP: integridade e vínculos profissional-unidade no modelo de dados; perfis e permissões; regras de duração, bloqueio, encaixe e concorrência; LGPD com consentimento, retenção, acesso mínimo e auditoria; testes, homologação, backup, métricas e alertas."},
+  {nota:96,
+   texto:"# Sistema de agendamento para rede de clínicas\n\n## Arquitetura e stack\nWeb responsiva, API REST versionada e banco relacional transacional. Fila para lembretes, para a agenda não travar quando o envio falhar.\n\n## Modelo de dados\nUnidades, profissionais, vínculo profissional_unidade com horários próprios, pacientes, serviços com duração, convênios, agendamentos, bloqueios e lista de espera. Chaves estrangeiras, unicidade de documento do paciente por rede e restrição que impede sobreposição ativa do mesmo profissional.\n\n## API, telas e fluxos\nAgenda por unidade e profissional, busca de horários, reserva, confirmação, remarcação, cancelamento e encaixe. Endpoints versionados para disponibilidade, agendamentos, bloqueios e notificações, com respostas de erro padronizadas.\n\n## Autenticação e permissões\nAdministrador da rede, gestor de unidade, recepção, profissional e paciente. Cada perfil só acessa as unidades e ações do seu papel; paciente só vê os próprios agendamentos.\n\n## Regras de negócio\nDuração por serviço, intervalo entre atendimentos, bloqueios de férias e manutenção, encaixe somente com autorização da recepção e trava transacional contra duas reservas simultâneas no mesmo horário.\n\n## Segurança, LGPD e auditoria\nHTTPS, hash forte de senha, acesso mínimo, consentimento para lembretes, retenção definida, exportação e exclusão a pedido, registro de quem criou, alterou ou cancelou cada agendamento.\n\n## Testes e deploy\nTestes de regra de conflito, permissão e fluxo de reserva; homologação antes da produção e publicação com retorno rápido se a versão nova falhar.\n\n## MVP e roadmap\nMVP: agenda multiunidade, perfis, lembretes e relatórios básicos. Fora do MVP: pagamento online e prontuário. Roadmap: pagamento, aplicativo do paciente e previsão de faltas.",
+   checklist:demoChecklist({6:"Faltam backup testado, métricas, logs estruturados e alertas de falha de lembrete e de erro da API."}),
+   feedback:"Quase lá. Corrija só testes, deploy e observabilidade: backup automático com restauração testada, métricas de disponibilidade e de lembretes, logs sem dado sensível e alertas para erro da API e fila parada. Preserve os outros 7 critérios aprovados."},
+  {nota:100,
+   texto:"# Sistema de agendamento para rede de clínicas\n\n## Arquitetura e stack\nWeb responsiva, API REST versionada e banco relacional transacional. Fila para lembretes, para a agenda não travar quando o envio falhar.\n\n## Modelo de dados\nUnidades, profissionais, vínculo profissional_unidade com horários próprios, pacientes, serviços com duração, convênios, agendamentos, bloqueios e lista de espera. Chaves estrangeiras, unicidade de documento do paciente por rede e restrição que impede sobreposição ativa do mesmo profissional.\n\n## API, telas e fluxos\nAgenda por unidade e profissional, busca de horários, reserva, confirmação, remarcação, cancelamento e encaixe. Endpoints versionados para disponibilidade, agendamentos, bloqueios e notificações, com respostas de erro padronizadas.\n\n## Autenticação e permissões\nAdministrador da rede, gestor de unidade, recepção, profissional e paciente. Cada perfil só acessa as unidades e ações do seu papel; paciente só vê os próprios agendamentos.\n\n## Regras de negócio\nDuração por serviço, intervalo entre atendimentos, bloqueios de férias e manutenção, encaixe somente com autorização da recepção e trava transacional contra duas reservas simultâneas no mesmo horário.\n\n## Segurança, LGPD e auditoria\nHTTPS, hash forte de senha, acesso mínimo, consentimento para lembretes, retenção definida, exportação e exclusão a pedido, registro de quem criou, alterou ou cancelou cada agendamento.\n\n## Testes, deploy e observabilidade\nTestes automatizados de conflito, permissão e reserva; homologação antes da produção; publicação com retorno rápido. Backup automático diário com restauração testada, métricas de disponibilidade da API e de entrega de lembretes, logs estruturados sem dado sensível e alertas para erro da API, fila parada e falha repetida de lembrete.\n\n## MVP e roadmap\nMVP: agenda multiunidade, perfis, lembretes e relatórios básicos. Fora do MVP: pagamento online e prontuário. Roadmap: pagamento, aplicativo do paciente e previsão de faltas.",
+   checklist:demoChecklist({}),feedback:""}
+ ]
 };
 function checklistDemoHTML(itens,feedback){
  return '<ul class="checklist">'+itens.map(i=>"<li><span class=\""+(i.passou?"passou\">✓":"falhou\">✗")+"</span> "+esc(i.criterio)+"<small>"+esc(i.obs)+"</small></li>").join("")+"</ul>"+
@@ -542,35 +588,36 @@ let demoRodando=false;
 $("demo").onclick=async()=>{
  if(demoRodando)return;demoRodando=true;metrica("demo");
  $("erro").textContent="";$("feed").innerHTML="";$("entregaCard").hidden=true;
- controller=new AbortController();$("cancelar").disabled=false;$("iniciar").disabled=true;$("demo").disabled=true;resetCargos();setCiclo(0);card("MODO DEMO",'<span class="badge amarelo">MODO DEMO</span>',"alerta","<p>Simulação sem chave: Lançamento de Micro-SaaS.</p>");
+ controller=new AbortController();$("cancelar").disabled=false;$("iniciar").disabled=true;$("demo").disabled=true;resetCargos();setCiclo(0);
+ card("MODO DEMO",'<span class="badge amarelo">MODO DEMO</span>',"alerta","<p>Simulação sem chave, template Criar Sistemas: SaaS de agendamento para rede de clínicas, 8 critérios, notas 74, 96 e 100 em 3 ciclos de exemplo. Na esteira real, as tentativas são as que você configurar, de 1 a 5.</p>");
  try{
   setCargo("arquiteto","ativo");
-  let el=cardExecutando("Arquiteto / PM","Demo: montando plano e critérios");
-  await espera(1100,controller.signal);
-  finalizarCard(el,"Demo: plano + 5 critérios de aprovação (exemplo)",'<span class="badge">Arquiteto / PM</span>',"",corpoExpansivel(DEMO.plano));
-  setCargo("arquiteto","ok");setCiclo(1);
-  setCargo("criador","ativo");
-  el=cardExecutando("Criador / Executor","Demo: gerando entregável v1");
-  await espera(1100,controller.signal);
-  finalizarCard(el,"Entregável v1",'<span class="badge">Criador / Executor</span>',"",corpoExpansivel(DEMO.v1));
-  setCargo("criador","ok");setCargo("fiscal","ativo");
-  el=cardExecutando("Fiscal / Auditor QA","Demo: auditando contra os 5 critérios do exemplo");
-  await espera(1100,controller.signal);
-  finalizarCard(el,"REPROVADO (Nota 74/100) - Devolvido ao Criador",'<span class="badge vermelho">Fiscal / Auditor QA</span> <span class="nota">74/100</span>',"reprovado",checklistDemoHTML(DEMO.checklist74,DEMO.feedback));
-  setCargo("fiscal","falhou");setCiclo(2);
-  setCargo("criador","ativo");
-  el=cardExecutando("Criador / Executor","Demo: corrigindo com o feedback do Fiscal");
-  await espera(1100,controller.signal);
-  finalizarCard(el,"Entregável v2",'<span class="badge">Criador / Executor</span>',"",corpoExpansivel(DEMO.v2));
-  setCargo("criador","ok");setCargo("fiscal","ativo");
-  el=cardExecutando("Fiscal / Auditor QA","Demo: reauditando a v2");
-  await espera(1100,controller.signal);
-  finalizarCard(el,"APROVADO 100%",'<span class="badge verde">Fiscal / Auditor QA</span> <span class="nota">100/100</span>',"aprovado",checklistDemoHTML(DEMO.checklist100,""));
-  setCargo("fiscal","ok");setCargo("empacotador","ativo");
+  let el=cardExecutando("Arquiteto / PM","Demo: montando plano e critérios do sistema");
+  await espera(900,controller.signal);
+  finalizarCard(el,"Demo: plano + 8 critérios de aprovação",'<span class="badge">Arquiteto / PM</span>',"",corpoExpansivel(DEMO.plano));
+  setCargo("arquiteto","ok");
+  for(let i=0;i<DEMO.etapas.length;i++){
+   const etapa=DEMO.etapas[i],versao=i+1;
+   setCiclo(versao);setCargo("criador","ativo");setCargo("fiscal","");
+   el=cardExecutando("Criador / Executor",versao===1?"Demo: gerando o sistema v1":"Demo: corrigindo o sistema para a v"+versao);
+   await espera(900,controller.signal);
+   finalizarCard(el,"Entregável v"+versao,'<span class="badge">Criador / Executor</span>',"",corpoExpansivel(etapa.texto));
+   setCargo("criador","ok");setCargo("fiscal","ativo");
+   el=cardExecutando("Fiscal / Auditor QA","Demo: auditando a v"+versao+" contra os 8 critérios");
+   await espera(900,controller.signal);
+   if(etapa.nota===100){
+    finalizarCard(el,"APROVADO 100%",'<span class="badge verde">Fiscal / Auditor QA</span> <span class="nota">100/100</span>',"aprovado",checklistDemoHTML(etapa.checklist,""));
+    setCargo("fiscal","ok");
+   }else{
+    finalizarCard(el,"REPROVADO (Nota "+etapa.nota+"/100) - Devolvido ao Criador",'<span class="badge vermelho">Fiscal / Auditor QA</span> <span class="nota">'+etapa.nota+"/100</span>",'reprovado',checklistDemoHTML(etapa.checklist,etapa.feedback));
+    setCargo("fiscal","falhou");
+   }
+  }
+  setCargo("empacotador","ativo");
   el=cardExecutando("Empacotador Final","Demo: formatando entrega em Markdown");
-  await espera(1000,controller.signal);
-  finalizarCard(el,"Entrega empacotada",'<span class="badge verde">Empacotador Final</span>',"aprovado","<p>Demo concluída sem chave e sem gastar cota. Para rodar com seu projeto, cole sua chave Gemini e aperte Iniciar Esteira.</p>");
+  await espera(800,controller.signal);
+  finalizarCard(el,"Entrega empacotada",'<span class="badge verde">Empacotador Final</span>',"aprovado","<p>Demo concluída sem chave e sem gastar cota. Para rodar com seu projeto, cole sua chave Gemini ou OpenRouter e aperte Iniciar Esteira.</p>");
   setCargo("empacotador","ok");
-  metrica("aprovado");mostrarEntrega(DEMO.final,{template:"Demo sem chave",nota:100,pedido:"Lançamento de Micro-SaaS de agendamento para clínicas"},false);
+  metrica("aprovado");mostrarEntrega(DEMO.etapas[2].texto,{template:"Demo Criar Sistemas",nota:100,pedido:"SaaS de agendamento para rede de clínicas",modo:"Demo sem chave",tentativas:3,qtdRegras:8},false);
  }catch(e){resetCargos();if(cardAtual)finalizarCard(cardAtual,"Demo interrompida",'<span class="badge amarelo">MODO DEMO</span>',"alerta","<p>Spinner encerrado.</p>");card("Demo cancelada",'<span class="badge amarelo">MODO DEMO</span>',"alerta","<p>Simulação interrompida.</p>");}finally{demoRodando=false;controller=null;$("cancelar").disabled=true;$("iniciar").disabled=false;$("demo").disabled=false;}
 };

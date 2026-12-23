@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>EsteirAI | Equipe de IAs que só entrega com 100%</title>
-<meta name="description" content="Esteira de IAs com fiscalização automática: Arquiteto, Criador, Fiscal e Empacotador trabalham até a entrega bater 100%. Grátis com sua chave Gemini ou no Modo Ponte, colando os prompts na IA que você já usa.">
+<meta name="description" content="Esteira de IAs com fiscalização automática: Arquiteto, Criador, Fiscal e Empacotador trabalham até a entrega bater 100%. Grátis com sua chave Gemini ou OpenRouter (BYOK), IA por cargo e fallback automático de modelos.">
 <meta name="robots" content="index,follow">
 <link rel="canonical" href="https://esteirai.github.io/">
 <meta property="og:url" content="https://esteirai.github.io/">
@@ -26,7 +26,7 @@
 {"@context":"https://schema.org","@type":"SoftwareApplication","name":"EsteirAI","applicationCategory":"BusinessApplication","operatingSystem":"Web","description":"Plataforma web onde múltiplas IAs trabalham em esteira com cargos definidos e fiscalização automática até a entrega atingir 100%.","offers":{"@type":"Offer","price":"0","priceCurrency":"BRL"},"inLanguage":"pt-BR"}
 </script>
 <script type="application/ld+json">
-{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"Preciso pagar para usar o EsteirAI?","acceptedAnswer":{"@type":"Answer","text":"Não. O EsteirAI é gratuito e usa a chave da sua conta no Google AI Studio, portanto o consumo sai da cota associada a essa chave. Na faixa gratuita do Gemini, você pode testar projetos sem pagar, respeitando os limites diários do modelo escolhido. Se a cota acabar, basta aguardar a renovação ou trocar de modelo."}},{"@type":"Question","name":"Minha chave fica segura?","acceptedAnswer":{"@type":"Answer","text":"Sua chave fica salva apenas no armazenamento local do seu navegador e nunca é escrita no código da página. Quando a esteira roda, ela é enviada somente no cabeçalho da chamada oficial para a API do Google Gemini. Você pode limpar a chave a qualquer momento pelo botão Limpar chave, removendo o registro deste navegador."}},{"@type":"Question","name":"O que acontece se a entrega não bater 100%?","acceptedAnswer":{"@type":"Answer","text":"O Fiscal reprova a entrega, mostra o checklist com critérios aprovados e falhos e devolve instruções exatas de correção ao Criador. Esse ciclo se repete automaticamente pelo número de tentativas configurado, de 1 a 5, sempre preservando o que já estava correto. Se mesmo assim não bater cem por cento, a esteira pausa, avisa que precisa de intervenção humana e libera a última versão."}}]}
+{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"Preciso pagar para usar o EsteirAI?","acceptedAnswer":{"@type":"Answer","text":"Não. O app EsteirAI é gratuito e usa a sua própria chave Gemini ou OpenRouter (BYOK). O consumo, a cota e eventuais custos do modelo escolhido são da sua conta no provedor. Há modelos e faixas gratuitas nos dois, com limites próprios. Se um modelo responder 429, 404 ou erro 5xx, a esteira tenta até 2 modelos de fallback."}},{"@type":"Question","name":"Minha chave fica segura?","acceptedAnswer":{"@type":"Answer","text":"Suas chaves Gemini e OpenRouter ficam salvas apenas no armazenamento local do seu navegador e nunca são escritas no código da página. Cada chave é enviada somente no cabeçalho da chamada oficial ao seu provedor. Você pode limpar cada chave a qualquer momento pelos botões de limpar, removendo o registro deste navegador."}},{"@type":"Question","name":"O que acontece se a entrega não bater 100%?","acceptedAnswer":{"@type":"Answer","text":"O Fiscal reprova a entrega, mostra o checklist com critérios aprovados e falhos e devolve instruções exatas de correção ao Criador. Esse ciclo se repete automaticamente pelo número de tentativas configurado, de 1 a 5, sempre preservando o que já estava correto. Se mesmo assim não bater cem por cento, a esteira pausa, avisa que precisa de intervenção humana e libera a última versão."}}]}
 </script>
 </head>
 <body>
@@ -44,46 +44,68 @@
 
 <main>
 <section class="card">
-  <h2>🔑 Sua chave Gemini (BYOK)</h2>
-  <p class="muted">A chave fica só no seu navegador (localStorage). Nada é enviado para servidor nosso, porque não existe servidor nosso.</p>
-  <div class="row">
-    <input type="password" id="apiKey" placeholder="Cole sua chave do Google AI Studio" autocomplete="off">
-    <button id="salvarChave" class="btn">Salvar</button>
-    <button id="limparChave" class="btn ghost">Limpar chave</button>
+  <h2>🔑 Chave Universal BYOK: Gemini ou OpenRouter</h2>
+  <p class="muted">Cole uma chave, ou as duas. As chaves ficam só no seu navegador (localStorage), nunca no código da página. Sem servidor nosso no meio: cada chamada vai direto ao provedor escolhido. O consumo e a cota são da sua conta.</p>
+  <div class="chaves">
+    <div class="chaveBox">
+      <h3>Gemini (Google AI Studio)</h3>
+      <div class="row">
+        <input type="password" id="apiKey" placeholder="Cole sua chave Gemini" autocomplete="off">
+        <button id="salvarChave" class="btn" type="button">Salvar</button>
+        <button id="limparChave" class="btn ghost" type="button">Limpar</button>
+      </div>
+      <p id="chaveStatus" class="status"></p>
+      <label class="lbl">Modelo Gemini geral
+        <select id="modelo">
+          <option value="gemini-2.5-flash" selected>gemini-2.5-flash (padrão)</option>
+          <option value="gemini-2.5-flash-lite">gemini-2.5-flash-lite (mais rápido)</option>
+          <option value="gemini-2.5-pro">gemini-2.5-pro (mais forte)</option>
+          <option value="gemini-2.0-flash">gemini-2.0-flash</option>
+        </select>
+      </label>
+      <details>
+        <summary>Como pegar sua chave Gemini grátis</summary>
+        <ol>
+          <li>Acesse <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">aistudio.google.com/apikey</a> e entre com sua conta Google.</li>
+          <li>Clique em <b>Create API key</b>, escolha ou crie um projeto e copie a chave.</li>
+          <li>Cole no campo acima e clique em Salvar. A faixa gratuita tem cota diária própria.</li>
+        </ol>
+      </details>
+    </div>
+    <div class="chaveBox">
+      <h3>OpenRouter (vários modelos, uma chave)</h3>
+      <div class="row">
+        <input type="password" id="openRouterKey" placeholder="Cole sua chave OpenRouter" autocomplete="off">
+        <button id="salvarChaveOpenRouter" class="btn" type="button">Salvar</button>
+        <button id="limparChaveOpenRouter" class="btn ghost" type="button">Limpar</button>
+      </div>
+      <p id="chaveOpenRouterStatus" class="status"></p>
+      <label class="lbl">Modelo OpenRouter geral
+        <select id="modeloOpenRouter">
+          <option value="openrouter/free" selected>openrouter/free (roteador de modelos gratuitos)</option>
+        </select>
+      </label>
+      <label class="lbl">ID de modelo OpenRouter personalizado (opcional, vence o seletor)
+        <input id="modeloOpenRouterPersonalizado" placeholder="Ex: fornecedor/modelo ou fornecedor/modelo:free" autocomplete="off" spellcheck="false">
+      </label>
+      <details>
+        <summary>Como pegar sua chave OpenRouter</summary>
+        <ol>
+          <li>Acesse <a href="https://openrouter.ai/keys" target="_blank" rel="noopener noreferrer">openrouter.ai/keys</a>, entre ou crie sua conta e gere uma chave.</li>
+          <li>Cole no campo acima e clique em Salvar.</li>
+          <li>Modelos com sufixo <b>:free</b> e o roteador <b>openrouter/free</b> não cobram por token, mas têm limites próprios. Modelo pago consome o saldo da sua conta OpenRouter.</li>
+        </ol>
+      </details>
+    </div>
   </div>
-  <p id="chaveStatus" class="status"></p>
-  <details>
-    <summary>Como pegar sua chave grátis em 60 segundos</summary>
-    <ol>
-      <li>Acesse <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">aistudio.google.com/apikey</a> e entre com sua conta Google.</li>
-      <li>Clique em <b>Create API key</b> (Criar chave de API).</li>
-      <li>Escolha ou crie um projeto e confirme.</li>
-      <li>Copie a chave gerada e cole no campo acima. Clique em Salvar.</li>
-      <li>Pronto. A faixa gratuita tem cota diária; se acabar, volta no dia seguinte.</li>
-    </ol>
-  </details>
-  <label class="lbl">Modelo
-    <select id="modelo">
-      <option value="gemini-2.5-flash" selected>gemini-2.5-flash (padrão)</option>
-      <option value="gemini-2.5-flash-lite">gemini-2.5-flash-lite (mais rápido)</option>
-      <option value="gemini-2.5-pro">gemini-2.5-pro (mais forte)</option>
-      <option value="gemini-2.0-flash">gemini-2.0-flash</option>
-    </select>
-  </label>
-  <label class="lbl">Modo de execução
-    <select id="modoExecucao">
-      <option value="api" selected>Automático: API Gemini com sua chave (BYOK)</option>
-      <option value="ponte">Modo Ponte: sem chave, você cola o prompt na sua IA e traz a resposta</option>
-    </select>
-  </label>
-  <p class="muted">No Modo Ponte, a esteira gera o prompt exato de cada cargo, você cola no ChatGPT, Claude, Gemini ou outra IA que já usa, e cola a resposta de volta. O Fiscal continua exigindo 100/100. Nenhuma chave é necessária.</p>
-  <details open><summary>IA por cargo</summary>
-    <p class="muted">Escolha o modelo Gemini de cada cargo ou mande um cargo específico para o Modo Ponte manual, mesmo no modo automático. Ex: Criador forte no modelo Pro, Fiscal rigoroso em outra IA pela Ponte.</p>
+  <p class="muted"><b>Fallback automático:</b> se o modelo de um cargo responder 429 (limite), 404 (modelo indisponível) ou erro 5xx do provedor, a esteira tenta até 2 modelos alternativos, cruzando Gemini e OpenRouter quando as duas chaves estão salvas, e avisa na Sala de Guerra.</p>
+  <details open><summary>IA por cargo: modelo e ID personalizado</summary>
+    <p class="muted">Cada cargo pode rodar num provedor e modelo diferente. O ID personalizado, quando preenchido, vence o seletor daquele cargo: no Gemini, o nome do modelo; no OpenRouter, o ID completo do modelo. Ex: Arquiteto forte, Criador rápido, Fiscal em outro provedor.</p>
     <div class="cargosIA">
-      <label class="lbl">Arquiteto / PM<select class="modeloCargo" data-cargo="arquiteto"></select></label>
-      <label class="lbl">Criador / Executor<select class="modeloCargo" data-cargo="criador"></select></label>
-      <label class="lbl">Fiscal / Auditor QA<select class="modeloCargo" data-cargo="fiscal"></select></label>
-      <label class="lbl">Empacotador Final<select class="modeloCargo" data-cargo="empacotador"></select></label>
+      <div class="cargoIA"><label class="lbl">Arquiteto / PM<select class="modeloCargo" data-cargo="arquiteto"></select></label><label class="lbl">ID personalizado<input class="modeloPersonalizado" data-cargo="arquiteto" placeholder="Opcional: vence o seletor" autocomplete="off" spellcheck="false"></label></div>
+      <div class="cargoIA"><label class="lbl">Criador / Executor<select class="modeloCargo" data-cargo="criador"></select></label><label class="lbl">ID personalizado<input class="modeloPersonalizado" data-cargo="criador" placeholder="Opcional: vence o seletor" autocomplete="off" spellcheck="false"></label></div>
+      <div class="cargoIA"><label class="lbl">Fiscal / Auditor QA<select class="modeloCargo" data-cargo="fiscal"></select></label><label class="lbl">ID personalizado<input class="modeloPersonalizado" data-cargo="fiscal" placeholder="Opcional: vence o seletor" autocomplete="off" spellcheck="false"></label></div>
+      <div class="cargoIA"><label class="lbl">Empacotador Final<select class="modeloCargo" data-cargo="empacotador"></select></label><label class="lbl">ID personalizado<input class="modeloPersonalizado" data-cargo="empacotador" placeholder="Opcional: vence o seletor" autocomplete="off" spellcheck="false"></label></div>
     </div>
   </details>
 </section>
@@ -163,20 +185,6 @@
   <p id="erro" class="erro" role="alert"></p>
 </section>
 
-<section class="card ponte" id="ponteCard" hidden>
-  <h2>🌉 Modo Ponte: <span id="ponteTitulo">aguardando</span></h2>
-  <p class="muted" id="ponteInstrucao">Copie o prompt, cole na IA indicada, copie a resposta inteira e cole de volta aqui.</p>
-  <label class="lbl">Prompt pronto para colar na sua IA
-    <textarea id="pontePrompt" rows="10" readonly></textarea>
-  </label>
-  <div class="row"><button id="ponteCopiar" class="btn" type="button">Copiar prompt</button><span id="ponteCopiado" class="status"></span></div>
-  <label class="lbl">Resposta da sua IA
-    <textarea id="ponteResposta" rows="10" placeholder="Cole aqui a resposta completa da IA externa..."></textarea>
-  </label>
-  <div class="row"><button id="ponteContinuar" class="btn primary big" type="button">Continuar esteira com esta resposta</button></div>
-  <p id="ponteErro" class="erro" role="alert"></p>
-</section>
-
 <section>
   <h2 class="secao">🛠 Sala de Guerra</h2>
   <div id="feed"><p class="muted vazio">Nenhuma esteira rodando ainda. Configure a chave, descreva o projeto e aperte Iniciar.</p></div>
@@ -214,7 +222,7 @@
       <tr><td>Retrabalho</td><td>Você pede de novo e torce</td><td>Devolve ao Criador com correção exata, em 1 a 5 tentativas configuráveis</td></tr>
       <tr><td>Critérios Auditáveis</td><td>“Parece bom”</td><td>Nota 100/100 com checklist item a item</td></tr>
       <tr><td>Entrega</td><td>Texto solto na conversa</td><td>Markdown limpo: copiar, baixar .md ou imprimir em PDF</td></tr>
-      <tr><td>Custo Inicial</td><td>Assinatura ou cota escondida</td><td>Grátis com sua chave Gemini (BYOK)</td></tr>
+      <tr><td>Custo Inicial</td><td>Assinatura ou cota escondida</td><td>Grátis com sua chave Gemini ou OpenRouter (BYOK), com fallback de modelos</td></tr>
     </tbody>
   </table></div>
 </section>
@@ -222,13 +230,13 @@
 <section class="card" id="planos">
   <h2>💎 Planos e Acesso Fundador</h2>
   <div class="planos">
-    <article class="plano"><h3>Grátis (BYOK no navegador)</h3><p class="preco">R$ 0</p><ul><li>9 templates clicáveis, Modo Ponte, IA por cargo e Sala de Guerra</li><li>Loop até 100% com tentativas configuráveis, referência por arquivo, favoritos, histórico, .md e PDF</li><li>Sua chave, sua cota, sem cadastro</li></ul><a class="btn" href="#pedido">Usar agora</a></article>
+    <article class="plano"><h3>Grátis (BYOK no navegador)</h3><p class="preco">R$ 0</p><ul><li>9 templates clicáveis, Chave Universal Gemini/OpenRouter, IA por cargo com ID personalizado e Sala de Guerra</li><li>Loop até 100% com tentativas configuráveis de 1 a 5, fallback de até 2 modelos, referência por arquivo, favoritos, histórico, .md e PDF</li><li>Suas chaves, sua cota, sem cadastro no EsteirAI</li></ul><a class="btn" href="#pedido">Usar agora</a></article>
     <article class="plano destaque"><h3>Acesso Fundador (Lançamento)</h3><p class="preco">R$ 47 · Pagamento único · 50 vagas</p><ul><li>10 templates avançados</li><li>30 critérios do Fiscal, playbook BYOK e prompts dos 4 cargos</li><li>Garantia de 7 dias e atualizações do pacote</li></ul><a class="btn primary" href="oferta.html">Ver Acesso Fundador</a><p class="status">Checkout em preparação. Lista de espera aberta na página da oferta.</p></article>
   </div>
 </section>
-<section class="card"><h2>Como funciona o EsteirAI (Perguntas Frequentes)</h2><details><summary>Preciso pagar para usar o EsteirAI?</summary><p>Não. O EsteirAI é gratuito e usa a chave da sua conta no Google AI Studio, portanto o consumo sai da cota associada a essa chave. Na faixa gratuita do Gemini, você pode testar projetos sem pagar, respeitando os limites diários do modelo escolhido. Se a cota acabar, basta aguardar a renovação ou trocar de modelo.</p></details><details><summary>Minha chave fica segura?</summary><p>Sua chave fica salva apenas no armazenamento local do seu navegador e nunca é escrita no código da página. Quando a esteira roda, ela é enviada somente no cabeçalho da chamada oficial para a API do Google Gemini. Você pode limpar a chave a qualquer momento pelo botão Limpar chave, removendo o registro deste navegador.</p></details><details><summary>O que acontece se a entrega não bater 100%?</summary><p>O Fiscal reprova a entrega, mostra o checklist com critérios aprovados e falhos e devolve instruções exatas de correção ao Criador. Esse ciclo se repete automaticamente pelo número de tentativas configurado, de 1 a 5, sempre preservando o que já estava correto. Se mesmo assim não bater cem por cento, a esteira pausa, avisa que precisa de intervenção humana e libera a última versão.</p></details></section>
+<section class="card"><h2>Como funciona o EsteirAI (Perguntas Frequentes)</h2><details><summary>Preciso pagar para usar o EsteirAI?</summary><p>Não. O app EsteirAI é gratuito e usa a sua própria chave Gemini ou OpenRouter (BYOK). O consumo, a cota e eventuais custos do modelo escolhido são da sua conta no provedor. Há modelos e faixas gratuitas nos dois, com limites próprios. Se um modelo responder 429, 404 ou erro 5xx, a esteira tenta até 2 modelos de fallback.</p></details><details><summary>Minha chave fica segura?</summary><p>Suas chaves Gemini e OpenRouter ficam salvas apenas no armazenamento local do seu navegador e nunca são escritas no código da página. Cada chave é enviada somente no cabeçalho da chamada oficial ao seu provedor. Você pode limpar cada chave a qualquer momento pelos botões de limpar, removendo o registro deste navegador.</p></details><details><summary>O que acontece se a entrega não bater 100%?</summary><p>O Fiscal reprova a entrega, mostra o checklist com critérios aprovados e falhos e devolve instruções exatas de correção ao Criador. Esse ciclo se repete automaticamente pelo número de tentativas configurado, de 1 a 5, sempre preservando o que já estava correto. Se mesmo assim não bater cem por cento, a esteira pausa, avisa que precisa de intervenção humana e libera a última versão.</p></details></section>
 </main>
-<footer>EsteirAI v0.4 · Roda 100% no seu navegador · Sua chave, sua cota, seu projeto.</footer>
+<footer>EsteirAI v0.5 · Fase 6.1 · Roda 100% no seu navegador · Suas chaves, sua cota, seu projeto.</footer>
 <script src="app.js"></script>
 </body>
 </html>
