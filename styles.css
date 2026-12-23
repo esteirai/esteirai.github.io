@@ -94,3 +94,31 @@ input[type=file]{padding:10px}
 @media(max-width:680px){.cargosIA{grid-template-columns:1fr}}
 
 .chaves{display:grid;grid-template-columns:1fr 1fr;gap:14px}.chaveBox{border:1px solid var(--borda);border-radius:12px;padding:14px;background:#0B0F19}.chaveBox h3{margin-top:0}.cargoIA{display:grid;align-content:start}@media(max-width:680px){.chaves{grid-template-columns:1fr}}
+
+/* Fase 6.2: sem rolagem horizontal no celular (360/390px) */
+html,body{max-width:100%;overflow-x:clip}
+main>*,.card,.topo>*,.pipeline>*,.chaves>*,.planos>*,.templates>*,.metricas>*,.cargosIA>*,.row>*{min-width:0}
+.chaves,.planos,.cargosIA{grid-template-columns:repeat(2,minmax(0,1fr))}
+.templates,.metricas{grid-template-columns:repeat(4,minmax(0,1fr))}
+input,select,textarea,button{max-width:100%}
+select{text-overflow:ellipsis}
+.btn{white-space:normal;overflow-wrap:break-word;text-align:center}
+.row input{flex:1 1 180px;min-width:min(220px,100%)}
+.oauthRow .btn{flex:1 1 180px}
+h1,h2,h3,p,li,summary,.histPedido{overflow-wrap:break-word}
+details ol{padding-left:22px}
+.tabelaWrap{max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch}
+.entrega pre{max-width:100%}
+@media(max-width:680px){
+ .topo{padding:16px 12px}
+ .pipeline{padding:0 12px;flex-wrap:wrap}
+ .cargo{flex:1 1 calc(50% - 4px);padding:10px}
+ main{padding:0 12px 24px;gap:14px}
+ .card{padding:16px}
+ .chaves,.planos,.cargosIA{grid-template-columns:minmax(0,1fr)}
+ .templates,.metricas{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .btn.big{flex:1 1 100%;width:100%}
+ .row .btn{flex:1 1 120px}
+ .oauthRow .btn{flex:1 1 100%}
+ .chaveBox,.plano,.templateBtn,.metrica{padding:12px}
+}

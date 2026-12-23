@@ -58,31 +58,184 @@ function ligarCampoChave(cfg){
   const atualizar=()=>{
     $(cfg.status).textContent=cfg.storage.get()?"✓ Chave salva neste navegador.":"Nenhuma chave salva ainda.";
     if(cfg.storage.get())$(cfg.campo).placeholder="Chave salva (cole outra para trocar)";
+    if(typeof cfg.onChange==="function")cfg.onChange();
   };
   const salvar=()=>{
     const v=$(cfg.campo).value.trim();
     if(!v){$(cfg.status).textContent="Cole a chave antes de salvar.";return;}
+    if(typeof cfg.onManualSave==="function")cfg.onManualSave();
     const persistiu=cfg.storage.set(v);
     $(cfg.campo).value="";
     if(persistiu)atualizar();
-    else $(cfg.status).textContent="Chave guardada só nesta sessão, navegador bloqueou armazenamento.";
+    else {$(cfg.status).textContent="Chave guardada só nesta sessão, navegador bloqueou armazenamento.";if(typeof cfg.onChange==="function")cfg.onChange();}
   };
   $(cfg.salvar).onclick=salvar;
   let timer;
   $(cfg.campo).addEventListener("paste",()=>setTimeout(()=>{if($(cfg.campo).value.trim())salvar();},0));
   $(cfg.campo).addEventListener("input",()=>{clearTimeout(timer);timer=setTimeout(()=>{if($(cfg.campo).value.trim().length>=20)salvar();},900);});
-  $(cfg.limpar).onclick=()=>{cfg.storage.remove();$(cfg.campo).value="";$(cfg.campo).placeholder=cfg.placeholder;atualizar();};
+  $(cfg.limpar).onclick=()=>{if(typeof cfg.onClear==="function")cfg.onClear();cfg.storage.remove();$(cfg.campo).value="";$(cfg.campo).placeholder=cfg.placeholder;atualizar();};
   atualizar();
   return {salvar,atualizar};
 }
+const OPENROUTER_OAUTH_FLAG="esteirai_openrouter_oauth";
+const OPENROUTER_PKCE_VERIFIER="esteirai_openrouter_pkce_verifier";
+const OPENROUTER_PKCE_STATE="esteirai_openrouter_pkce_state";
+const OPENROUTER_PKCE_TS="esteirai_openrouter_pkce_ts";
+let openRouterOAuthMemoria=false;
+function marcarOpenRouterOAuth(ativo){
+  openRouterOAuthMemoria=Boolean(ativo);
+  try{ativo?localStorage.setItem(OPENROUTER_OAUTH_FLAG,"1"):localStorage.removeItem(OPENROUTER_OAUTH_FLAG);}catch(e){}
+}
+function openRouterConectadoOAuth(){
+  try{return localStorage.getItem(OPENROUTER_OAUTH_FLAG)==="1"||openRouterOAuthMemoria;}
+  catch(e){return openRouterOAuthMemoria;}
+}
 const campoGemini=ligarCampoChave({campo:"apiKey",salvar:"salvarChave",limpar:"limparChave",status:"chaveStatus",storage:storageGemini,placeholder:"Cole sua chave Gemini"});
-const campoOpenRouter=ligarCampoChave({campo:"openRouterKey",salvar:"salvarChaveOpenRouter",limpar:"limparChaveOpenRouter",status:"chaveOpenRouterStatus",storage:storageOpenRouter,placeholder:"Cole sua chave OpenRouter"});
+const campoOpenRouter=ligarCampoChave({campo:"openRouterKey",salvar:"salvarChaveOpenRouter",limpar:"limparChaveOpenRouter",status:"chaveOpenRouterStatus",storage:storageOpenRouter,placeholder:"Cole sua chave OpenRouter",onManualSave:()=>marcarOpenRouterOAuth(false),onClear:()=>marcarOpenRouterOAuth(false),onChange:()=>atualizarOAuthOpenRouter()});
 function capturarChavesDigitadas(){
   [["apiKey",storageGemini,campoGemini],["openRouterKey",storageOpenRouter,campoOpenRouter]].forEach(([campo,storage,controle])=>{
     const v=$(campo).value.trim();
-    if(v){storage.set(v);$(campo).value="";controle.atualizar();}
+    if(v){if(campo==="openRouterKey")marcarOpenRouterOAuth(false);storage.set(v);$(campo).value="";controle.atualizar();}
   });
 }
+
+
+/* ---------- OpenRouter OAuth PKCE (client-side, sem backend) ----------
+   Fluxo oficial: verifier aleatorio guardado so na sessao, redirect para
+   openrouter.ai/auth com challenge S256 e state, retorno com code de uso
+   unico e troca em POST /api/v1/auth/keys. A chave criada fica no mesmo
+   storage BYOK de sempre. Desconectar apaga a chave deste navegador;
+   revogar na conta e em openrouter.ai/keys. */
+function base64Url(bytes){
+  let bin="";bytes.forEach(b=>{bin+=String.fromCharCode(b);});
+  return btoa(bin).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
+}
+function aleatorioBase64Url(qtdBytes){
+  const bytes=new Uint8Array(qtdBytes);crypto.getRandomValues(bytes);return base64Url(bytes);
+}
+async function desafioS256(verifier){
+  const dados=new TextEncoder().encode(verifier);
+  const hash=await crypto.subtle.digest("SHA-256",dados);
+  return base64Url(new Uint8Array(hash));
+}
+function guardarPkceSessao(verifier,state){
+  try{
+    sessionStorage.setItem(OPENROUTER_PKCE_VERIFIER,verifier);
+    sessionStorage.setItem(OPENROUTER_PKCE_STATE,state);
+    sessionStorage.setItem(OPENROUTER_PKCE_TS,String(Date.now()));
+    return sessionStorage.getItem(OPENROUTER_PKCE_VERIFIER)===verifier;
+  }catch(e){return false;}
+}
+function lerPkceSessao(){
+  try{return {verifier:sessionStorage.getItem(OPENROUTER_PKCE_VERIFIER)||"",state:sessionStorage.getItem(OPENROUTER_PKCE_STATE)||"",ts:Number(sessionStorage.getItem(OPENROUTER_PKCE_TS)||0)};}
+  catch(e){return {verifier:"",state:"",ts:0};}
+}
+function limparPkceSessao(){
+  try{[OPENROUTER_PKCE_VERIFIER,OPENROUTER_PKCE_STATE,OPENROUTER_PKCE_TS].forEach(k=>sessionStorage.removeItem(k));}catch(e){}
+}
+function urlCallbackOAuth(){
+  return window.location.origin+window.location.pathname;
+}
+function atualizarOAuthOpenRouter(mensagem){
+  const conectar=$("conectarOpenRouter"),desconectar=$("desconectarOpenRouter"),status=$("oauthOpenRouterStatus");
+  if(!conectar||!desconectar||!status)return;
+  const temChave=Boolean(chaveOpenRouterSalva());
+  const viaOAuth=temChave&&openRouterConectadoOAuth();
+  desconectar.hidden=!viaOAuth;
+  conectar.textContent=viaOAuth?"Reconectar / trocar conta OpenRouter":"Conectar com OpenRouter";
+  if(mensagem){status.textContent=mensagem;return;}
+  status.textContent=viaOAuth
+    ?"✓ Conectado ao OpenRouter neste navegador."
+    :(temChave?"Chave OpenRouter manual salva neste navegador.":"Não conectado ao OpenRouter.");
+}
+async function conectarOpenRouter(){
+  const status=$("oauthOpenRouterStatus");
+  try{
+    if(!window.isSecureContext||!crypto?.subtle||!crypto?.getRandomValues)
+      throw new Error("A conexão segura com o OpenRouter precisa de HTTPS. Abra o site oficial e tente de novo.");
+    const verifier=aleatorioBase64Url(32);
+    const state=aleatorioBase64Url(16);
+    if(!guardarPkceSessao(verifier,state))
+      throw new Error("Seu navegador bloqueou o armazenamento da sessão, então não dá para concluir a conexão com segurança. Libere cookies/armazenamento deste site ou cole a chave manualmente.");
+    const challenge=await desafioS256(verifier);
+    const params=new URLSearchParams({
+      callback_url:urlCallbackOAuth(),
+      code_challenge:challenge,
+      code_challenge_method:"S256",
+      state:state,
+      key_label:"EsteirAI"
+    });
+    if(status)status.textContent="Abrindo o OpenRouter para você autorizar...";
+    window.location.assign("https://openrouter.ai/auth?"+params.toString());
+  }catch(e){
+    limparPkceSessao();
+    atualizarOAuthOpenRouter("Não deu para iniciar a conexão: "+(e?.message||"erro inesperado")+" Você ainda pode colar a chave manualmente.");
+  }
+}
+function desconectarOpenRouter(){
+  marcarOpenRouterOAuth(false);
+  storageOpenRouter.remove();
+  const campo=$("openRouterKey");if(campo){campo.value="";campo.placeholder="Cole sua chave OpenRouter";}
+  campoOpenRouter.atualizar();
+  atualizarOAuthOpenRouter("Desconectado. A chave foi apagada deste navegador. Para revogar na sua conta OpenRouter, apague a chave EsteirAI em openrouter.ai/keys.");
+}
+function limparParametrosOAuthDaUrl(){
+  try{
+    const url=new URL(window.location.href);
+    ["code","state","error","error_description"].forEach(k=>url.searchParams.delete(k));
+    window.history.replaceState(null,"",url.pathname+(url.search?url.search:"")+url.hash);
+  }catch(e){}
+}
+async function tratarRetornoOAuthOpenRouter(){
+  const params=new URLSearchParams(window.location.search);
+  const code=params.get("code");
+  const erroRetorno=params.get("error");
+  if(erroRetorno){limparParametrosOAuthDaUrl();limparPkceSessao();atualizarOAuthOpenRouter("Conexão com o OpenRouter cancelada ou recusada no OpenRouter. Clique em Conectar com OpenRouter para tentar de novo ou cole a chave manualmente.");return;}
+  if(!code){atualizarOAuthOpenRouter();return;}
+  const pkce=lerPkceSessao();
+  const stateRetorno=params.get("state")||"";
+  limparParametrosOAuthDaUrl();
+  limparPkceSessao();
+  if(!pkce.verifier){
+    atualizarOAuthOpenRouter("Recebi um retorno do OpenRouter sem uma conexão iniciada nesta aba, então ignorei por segurança. Clique em Conectar com OpenRouter para tentar de novo.");
+    return;
+  }
+  if(!pkce.state||stateRetorno!==pkce.state){
+    atualizarOAuthOpenRouter("A conexão com o OpenRouter foi recusada na conferência de segurança (state diferente). Clique em Conectar com OpenRouter para tentar de novo.");
+    return;
+  }
+  if(pkce.ts&&Date.now()-pkce.ts>10*60*1000){
+    atualizarOAuthOpenRouter("A conexão com o OpenRouter expirou antes de concluir. Clique em Conectar com OpenRouter para tentar de novo.");
+    return;
+  }
+  atualizarOAuthOpenRouter("Autorização recebida. Concluindo a conexão com o OpenRouter...");
+  try{
+    const resp=await fetch("https://openrouter.ai/api/v1/auth/keys",{
+      method:"POST",
+      headers:{"Content-Type":"application/json","HTTP-Referer":"https://esteirai.github.io/","X-Title":"EsteirAI"},
+      body:JSON.stringify({code:code,code_verifier:pkce.verifier,code_challenge_method:"S256"})
+    });
+    let dados=null;try{dados=await resp.json();}catch(e){}
+    if(!resp.ok){
+      const detalhe=dados?.error?.message||dados?.message||"";
+      throw new Error("o OpenRouter respondeu "+resp.status+(detalhe?": "+detalhe:"."));
+    }
+    const chave=typeof dados?.key==="string"?dados.key.trim():"";
+    if(!chave)throw new Error("o OpenRouter não devolveu a chave criada.");
+    const persistiu=storageOpenRouter.set(chave);
+    marcarOpenRouterOAuth(true);
+    campoOpenRouter.atualizar();
+    atualizarOAuthOpenRouter(persistiu
+      ?"✓ Conectado ao OpenRouter. Já pode iniciar a esteira."
+      :"✓ Conectado ao OpenRouter nesta sessão. O navegador bloqueou salvar para a próxima visita.");
+    metrica("openrouter_oauth");
+  }catch(e){
+    atualizarOAuthOpenRouter("Não deu para concluir a conexão com o OpenRouter: "+(e?.message||"erro de rede")+" Tente conectar de novo ou cole a chave manualmente.");
+  }
+}
+$("conectarOpenRouter")?.addEventListener("click",conectarOpenRouter);
+$("desconectarOpenRouter")?.addEventListener("click",desconectarOpenRouter);
+tratarRetornoOAuthOpenRouter();
 
 /* ---------- Parse JSON resiliente ---------- */
 function parseJSON(texto){
@@ -314,7 +467,7 @@ $("iniciar").onclick = async () => {
   const pedido = $("pedido").value.trim();
   $("erro").textContent = "";
   capturarChavesDigitadas();
-  if (!temAlgumaChave()){ $("erro").textContent = "Cole sua chave Gemini ou OpenRouter no topo para iniciar. A demo roda sem chave."; return; }
+  if (!temAlgumaChave()){ $("erro").textContent = "Conecte o OpenRouter ou cole sua chave Gemini/OpenRouter no topo para iniciar. A demo roda sem chave."; return; }
   if (!pedido){ $("erro").textContent = "Descreva o que você quer criar."; return; }
 
   const criteriosExtras=[...document.querySelectorAll(".criterioExtra")].map(i=>i.value.trim()).filter(Boolean).slice(0,3);
@@ -322,7 +475,7 @@ $("iniciar").onclick = async () => {
   const referencia=contextoReferencia();
   const maxTentativas=tentativasConfig();
   const qtdSelecionada=qtdRegrasConfig();
-  const metaBase={modo:(chaveGeminiSalva()&&chaveOpenRouterSalva()?"BYOK Gemini + OpenRouter":chaveOpenRouterSalva()?"BYOK OpenRouter":"BYOK Gemini"),tentativas:maxTentativas,qtdRegras:qtdSelecionada||"automático",temReferencia:Boolean(referencia)};
+  const metaBase={modo:(chaveGeminiSalva()&&chaveOpenRouterSalva()?"BYOK Gemini + OpenRouter":chaveOpenRouterSalva()?(openRouterConectadoOAuth()?"OpenRouter conectado (OAuth)":"BYOK OpenRouter"):"BYOK Gemini"),tentativas:maxTentativas,qtdRegras:qtdSelecionada||"automático",temReferencia:Boolean(referencia)};
   const templateNome = $("template").selectedOptions[0].textContent;
   const templateGuia = TEMPLATES[$("template").value];
   metrica("inicio");
@@ -616,7 +769,7 @@ $("demo").onclick=async()=>{
   setCargo("empacotador","ativo");
   el=cardExecutando("Empacotador Final","Demo: formatando entrega em Markdown");
   await espera(800,controller.signal);
-  finalizarCard(el,"Entrega empacotada",'<span class="badge verde">Empacotador Final</span>',"aprovado","<p>Demo concluída sem chave e sem gastar cota. Para rodar com seu projeto, cole sua chave Gemini ou OpenRouter e aperte Iniciar Esteira.</p>");
+  finalizarCard(el,"Entrega empacotada",'<span class="badge verde">Empacotador Final</span>',"aprovado","<p>Demo concluída sem chave e sem gastar cota. Para rodar com seu projeto, conecte o OpenRouter ou cole sua chave Gemini/OpenRouter e aperte Iniciar Esteira.</p>");
   setCargo("empacotador","ok");
   metrica("aprovado");mostrarEntrega(DEMO.etapas[2].texto,{template:"Demo Criar Sistemas",nota:100,pedido:"SaaS de agendamento para rede de clínicas",modo:"Demo sem chave",tentativas:3,qtdRegras:8},false);
  }catch(e){resetCargos();if(cardAtual)finalizarCard(cardAtual,"Demo interrompida",'<span class="badge amarelo">MODO DEMO</span>',"alerta","<p>Spinner encerrado.</p>");card("Demo cancelada",'<span class="badge amarelo">MODO DEMO</span>',"alerta","<p>Simulação interrompida.</p>");}finally{demoRodando=false;controller=null;$("cancelar").disabled=true;$("iniciar").disabled=false;$("demo").disabled=false;}
