@@ -114,11 +114,13 @@
       <div class="cargoIA"><label class="lbl">Fiscal / Auditor QA<select class="modeloCargo" data-cargo="fiscal"></select></label><label class="lbl">ID personalizado<input class="modeloPersonalizado" data-cargo="fiscal" placeholder="Opcional: vence o seletor" autocomplete="off" spellcheck="false"></label></div>
       <div class="cargoIA"><label class="lbl">Empacotador Final<select class="modeloCargo" data-cargo="empacotador"></select></label><label class="lbl">ID personalizado<input class="modeloPersonalizado" data-cargo="empacotador" placeholder="Opcional: vence o seletor" autocomplete="off" spellcheck="false"></label></div>
     </div>
+  <div class="row"><button id="aplicarOpenRouterTodos" class="btn" type="button">Aplicar OpenRouter a todos os cargos</button><span id="aplicarOpenRouterStatus" class="status"></span></div>
   </details>
 </section>
 
 <section class="card">
   <h2>🚀 Novo projeto</h2>
+  <div id="checkpointBox" hidden><p id="checkpointTexto" class="muted"></p><div class="row"><button id="retomarCheckpoint" class="btn primary" type="button">Retomar de onde parou</button><button id="descartarCheckpoint" class="btn ghost" type="button">Descartar rascunho</button></div></div>
   <label class="lbl">Template da esteira
     <select id="template">
       <option value="plano">Plano de Ação + Projeto Completo</option>
@@ -194,6 +196,21 @@
 
 <section>
   <h2 class="secao">🛠 Sala de Guerra</h2>
+  <div class="card tempoCard" id="tempoCard" aria-live="polite">
+    <div class="tempoTopo"><h3>⏱ Tempo estimado por etapa</h3><span id="tempoStatus" class="status">Sem execução ainda.</span></div>
+    <p class="muted" id="tempoNota">A estimativa usa tempos reais medidos neste navegador quando houver histórico. Sem histórico, ela aparece como faixa aproximada depois da primeira etapa medida, sem precisão inventada.</p>
+    <div id="tempoEtapas" class="tempoEtapas"></div>
+    <p id="tempoTotal" class="tempoTotal"></p>
+  </div>
+  <div class="card arquivosCard" id="arquivosCard" hidden>
+    <div class="tempoTopo"><h3>🗂 Arquivos da esteira</h3><span id="arquivosStatus" class="status"></span></div>
+    <p class="muted">Cada etapa entrega um arquivo para a próxima consumir: Arquiteto gera <b>plano.md</b>, Criador gera o rascunho, Fiscal gera relatório e nota, Empacotador gera a entrega final. Baixe um por um ou tudo junto no ZIP.</p>
+    <div id="arquivosEtapas" class="arquivosLista"></div>
+    <div class="row">
+      <button type="button" id="baixarZipEtapas" class="btn primary">Baixar tudo (.zip)</button>
+      <button type="button" id="baixarPacoteMdEtapas" class="btn">Baixar pacote único (.md)</button>
+    </div>
+  </div>
   <div id="feed"><p class="muted vazio">Nenhuma esteira rodando ainda. Configure a chave, descreva o projeto e aperte Iniciar.</p></div>
 </section>
 
@@ -201,12 +218,17 @@
   <h2>📦 Entrega Final</h2>
   <div class="row">
     <button type="button" id="copiar" class="btn">Copiar Markdown</button>
-    <button type="button" id="baixar" class="btn">Baixar arquivo .md</button>
-    <button id="relatorio" class="btn" type="button">Exportar relatório .md</button>
+    <button type="button" id="baixar" class="btn">Baixar entrega-final.md</button>
+    <button id="relatorio" class="btn" type="button">Baixar relatorio-esteirai.md</button>
+    <button type="button" id="baixarZip" class="btn primary">Baixar tudo (.zip)</button>
+    <button type="button" id="baixarPacoteMd" class="btn">Baixar pacote único (.md)</button>
     <button id="imprimir" class="btn ghost" type="button">Imprimir / Salvar PDF</button>
     <button id="favoritar" class="btn ghost" type="button">⭐ Favoritar entrega</button>
     <span id="copiado" class="status"></span>
   </div>
+  <h3>Arquivos prontos para baixar</h3>
+  <p class="muted">Inclui o arquivo de cada etapa, a entrega final, o relatório e arquivos de código detectados dentro do Markdown final, quando houver nome ou bloco de código identificável.</p>
+  <div id="arquivosFinais" class="arquivosLista"></div>
   <pre id="entrega"></pre>
 </section>
 <section class="card" id="favoritosCard">
@@ -228,7 +250,7 @@
       <tr><td>Controle de Qualidade</td><td>Você, na mão</td><td>Fiscal QA automático contra 3 a 15 critérios</td></tr>
       <tr><td>Retrabalho</td><td>Você pede de novo e torce</td><td>Devolve ao Criador com correção exata, em 1 a 5 tentativas configuráveis</td></tr>
       <tr><td>Critérios Auditáveis</td><td>“Parece bom”</td><td>Nota 100/100 com checklist item a item</td></tr>
-      <tr><td>Entrega</td><td>Texto solto na conversa</td><td>Markdown limpo: copiar, baixar .md ou imprimir em PDF</td></tr>
+      <tr><td>Entrega</td><td>Texto solto na conversa</td><td>Arquivo de cada etapa e pacote final: baixar um por um, tudo em ZIP, pacote único .md ou imprimir em PDF</td></tr>
       <tr><td>Custo Inicial</td><td>Assinatura ou cota escondida</td><td>Grátis com sua chave Gemini ou conta OpenRouter conectada (BYOK), com fallback de modelos</td></tr>
     </tbody>
   </table></div>
@@ -237,13 +259,13 @@
 <section class="card" id="planos">
   <h2>💎 Planos e Acesso Fundador</h2>
   <div class="planos">
-    <article class="plano"><h3>Grátis (BYOK no navegador)</h3><p class="preco">R$ 0</p><ul><li>9 templates clicáveis, conexão OpenRouter em um clique ou Chave Universal Gemini/OpenRouter, IA por cargo com ID personalizado e Sala de Guerra</li><li>Loop até 100% com tentativas configuráveis de 1 a 5, fallback de até 2 modelos, referência por arquivo, favoritos, histórico, .md e PDF</li><li>Suas chaves, sua cota, sem cadastro no EsteirAI</li></ul><a class="btn" href="#pedido">Usar agora</a></article>
+    <article class="plano"><h3>Grátis (BYOK no navegador)</h3><p class="preco">R$ 0</p><ul><li>9 templates clicáveis, conexão OpenRouter em um clique ou Chave Universal Gemini/OpenRouter, IA por cargo com ID personalizado e Sala de Guerra</li><li>Loop até 100% com tentativas configuráveis de 1 a 5, fallback de até 2 modelos, referência por arquivo, favoritos, histórico, tempo estimado por etapa, arquivo de cada etapa, ZIP final e PDF</li><li>Suas chaves, sua cota, sem cadastro no EsteirAI</li></ul><a class="btn" href="#pedido">Usar agora</a></article>
     <article class="plano destaque"><h3>Acesso Fundador (Lançamento)</h3><p class="preco">R$ 47 · Pagamento único · 50 vagas</p><ul><li>10 templates avançados</li><li>30 critérios do Fiscal, playbook BYOK e prompts dos 4 cargos</li><li>Garantia de 7 dias e atualizações do pacote</li></ul><a class="btn primary" href="oferta.html">Ver Acesso Fundador</a><p class="status">Checkout em preparação. Lista de espera aberta na página da oferta.</p></article>
   </div>
 </section>
 <section class="card"><h2>Como funciona o EsteirAI (Perguntas Frequentes)</h2><details><summary>Preciso pagar para usar o EsteirAI?</summary><p>Não. O app EsteirAI é gratuito e usa a sua própria chave Gemini ou OpenRouter (BYOK). O consumo, a cota e eventuais custos do modelo escolhido são da sua conta no provedor. Há modelos e faixas gratuitas nos dois, com limites próprios. Se um modelo responder 429, 404 ou erro 5xx, a esteira tenta até 2 modelos de fallback.</p></details><details><summary>Minha chave fica segura?</summary><p>Suas chaves Gemini e OpenRouter ficam salvas apenas no armazenamento local do seu navegador e nunca são escritas no código da página. Ao conectar o OpenRouter, você autoriza no site dele e ele cria uma chave para o EsteirAI, sem você precisar copiar e colar. Cada chave é enviada somente no cabeçalho da chamada oficial ao seu provedor. Você pode limpar ou desconectar a qualquer momento, removendo a chave deste navegador. Para revogar a chave na conta OpenRouter, apague ela em openrouter.ai/keys.</p></details><details><summary>O que acontece se a entrega não bater 100%?</summary><p>O Fiscal reprova a entrega, mostra o checklist com critérios aprovados e falhos e devolve instruções exatas de correção ao Criador. Esse ciclo se repete automaticamente pelo número de tentativas configurado, de 1 a 5, sempre preservando o que já estava correto. Se mesmo assim não bater cem por cento, a esteira pausa, avisa que precisa de intervenção humana e libera a última versão.</p></details></section>
 </main>
-<footer>EsteirAI v0.6 · Fase 6.2 · Roda 100% no seu navegador · Suas chaves, sua cota, seu projeto.</footer>
+<footer>EsteirAI v0.7 · Fase 6.3 · Roda 100% no seu navegador · Suas chaves, sua cota, seu projeto.</footer>
 <script src="app.js"></script>
 </body>
 </html>

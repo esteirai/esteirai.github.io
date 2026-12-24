@@ -10,6 +10,22 @@ function extrairQtdRegras(plano,qtdSelecionada){
  return n;
 }
 let controller = null;
+let execIdAtual=0;
+let wakeLockAtual=null;
+let retomadaPendente=null;
+let demoRodando=false;
+const CHECKPOINT_KEY="esteirai_checkpoint";
+const TIMEOUT_CHAMADA_MS=90000;
+const cargosEditadosManualmente=new Set();
+async function ativarWakeLock(){try{if("wakeLock" in navigator&&document.visibilityState==="visible")wakeLockAtual=await navigator.wakeLock.request("screen");}catch(e){}}
+async function liberarWakeLock(){try{await wakeLockAtual?.release();}catch(e){}wakeLockAtual=null;}
+document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"&&controller)ativarWakeLock();});
+function esperarAbaVisivel(signal){return new Promise((resolve,reject)=>{if(document.visibilityState==="visible")return resolve();const limpar=()=>{document.removeEventListener("visibilitychange",ouvir);signal?.removeEventListener("abort",abortar);};const ouvir=()=>{if(document.visibilityState==="visible"){limpar();resolve();}};const abortar=()=>{limpar();reject(new DOMException("Cancelado","AbortError"));};document.addEventListener("visibilitychange",ouvir);signal?.addEventListener("abort",abortar,{once:true});});}
+function salvarCheckpoint(dados){try{const limpo={...dados};delete limpo.apiKey;delete limpo.openRouterKey;delete limpo.chave;delete limpo.chaves;localStorage.setItem(CHECKPOINT_KEY,JSON.stringify({...limpo,quando:new Date().toISOString()}));}catch(e){}renderCheckpoint();}
+function lerCheckpoint(){try{const v=JSON.parse(localStorage.getItem(CHECKPOINT_KEY)||"null");return v&&typeof v==="object"&&v.pedido?v:null;}catch(e){return null;}}
+function apagarCheckpoint(){try{localStorage.removeItem(CHECKPOINT_KEY);}catch(e){}renderCheckpoint();}
+function renderCheckpoint(){const box=document.getElementById("checkpointBox");if(!box)return;const cp=lerCheckpoint();box.hidden=!cp;if(cp){document.getElementById("checkpointTexto").textContent="Rascunho salvo neste navegador ("+new Date(cp.quando).toLocaleString("pt-BR")+"), etapa: "+(cp.etapa||"início")+". Nenhuma chave de API fica no rascunho.";}}
+
 let entregaFinal = "";
 let metaAtual=null;
 let cardAtual=null;
@@ -90,8 +106,8 @@ function openRouterConectadoOAuth(){
   try{return localStorage.getItem(OPENROUTER_OAUTH_FLAG)==="1"||openRouterOAuthMemoria;}
   catch(e){return openRouterOAuthMemoria;}
 }
-const campoGemini=ligarCampoChave({campo:"apiKey",salvar:"salvarChave",limpar:"limparChave",status:"chaveStatus",storage:storageGemini,placeholder:"Cole sua chave Gemini"});
-const campoOpenRouter=ligarCampoChave({campo:"openRouterKey",salvar:"salvarChaveOpenRouter",limpar:"limparChaveOpenRouter",status:"chaveOpenRouterStatus",storage:storageOpenRouter,placeholder:"Cole sua chave OpenRouter",onManualSave:()=>marcarOpenRouterOAuth(false),onClear:()=>marcarOpenRouterOAuth(false),onChange:()=>atualizarOAuthOpenRouter()});
+const campoGemini=ligarCampoChave({campo:"apiKey",salvar:"salvarChave",limpar:"limparChave",status:"chaveStatus",storage:storageGemini,placeholder:"Cole sua chave Gemini",onChange:()=>sincronizarPadraoOpenRouterSeUnico()});
+const campoOpenRouter=ligarCampoChave({campo:"openRouterKey",salvar:"salvarChaveOpenRouter",limpar:"limparChaveOpenRouter",status:"chaveOpenRouterStatus",storage:storageOpenRouter,placeholder:"Cole sua chave OpenRouter",onManualSave:()=>marcarOpenRouterOAuth(false),onClear:()=>marcarOpenRouterOAuth(false),onChange:()=>{atualizarOAuthOpenRouter();sincronizarPadraoOpenRouterSeUnico();}});
 function capturarChavesDigitadas(){
   [["apiKey",storageGemini,campoGemini],["openRouterKey",storageOpenRouter,campoOpenRouter]].forEach(([campo,storage,controle])=>{
     const v=$(campo).value.trim();
@@ -225,6 +241,7 @@ async function tratarRetornoOAuthOpenRouter(){
     const persistiu=storageOpenRouter.set(chave);
     marcarOpenRouterOAuth(true);
     campoOpenRouter.atualizar();
+    sincronizarPadraoOpenRouterSeUnico();
     atualizarOAuthOpenRouter(persistiu
       ?"✓ Conectado ao OpenRouter. Já pode iniciar a esteira."
       :"✓ Conectado ao OpenRouter nesta sessão. O navegador bloqueou salvar para a próxima visita.");
@@ -322,7 +339,27 @@ const OPCOES_CARGO=[
 ];
 document.querySelectorAll(".modeloCargo").forEach(sel=>{
   sel.innerHTML=OPCOES_CARGO.map(([v,r])=>'<option value="'+v+'">'+r+"</option>").join("");
+  sel.addEventListener("change",()=>{
+    cargosEditadosManualmente.add(sel.dataset.cargo);
+    if(sel.dataset.cargo==="arquiteto"){
+      document.querySelectorAll(".modeloCargo").forEach(outro=>{
+        if(outro!==sel&&!cargosEditadosManualmente.has(outro.dataset.cargo))outro.value=sel.value;
+      });
+    }
+  });
 });
+function aplicarOpenRouterTodos(){
+  document.querySelectorAll(".modeloCargo").forEach(sel=>{sel.value="openrouter:padrao";cargosEditadosManualmente.delete(sel.dataset.cargo);});
+  const st=$("aplicarOpenRouterStatus");if(st)st.textContent="OpenRouter aplicado aos 4 cargos.";
+}
+$("aplicarOpenRouterTodos")?.addEventListener("click",aplicarOpenRouterTodos);
+function sincronizarPadraoOpenRouterSeUnico(){
+  const seletores=[...document.querySelectorAll(".modeloCargo")];
+  if(!seletores.length||seletores.some(sel=>!sel.options.length))return;
+  if(chaveOpenRouterSalva()&&!chaveGeminiSalva()&&cargosEditadosManualmente.size===0)aplicarOpenRouterTodos();
+}
+sincronizarPadraoOpenRouterSeUnico();
+
 function escolhaCargo(cargo){
   const sel=document.querySelector('.modeloCargo[data-cargo="'+cargo+'"]');
   const personalizado=document.querySelector('.modeloPersonalizado[data-cargo="'+cargo+'"]')?.value.trim()||"";
@@ -355,25 +392,43 @@ function candidatosDoCargo(cargo){
 }
 const ROTULOS_CARGO={arquiteto:"Arquiteto / PM",criador:"Criador / Executor",fiscal:"Fiscal / Auditor QA",empacotador:"Empacotador Final"};
 async function chamarCargo(cargo,prompt,signal,jsonMode=false){
+  const meuExecId=execIdAtual;
   const candidatos=candidatosDoCargo(cargo);
   if(!candidatos.length)throw new Error("Cole sua chave Gemini ou OpenRouter no topo antes de iniciar a esteira.");
   let ultimoErro=null;
   for(let i=0;i<candidatos.length;i++){
     const c=candidatos[i];
+    for(let repeticaoRede=0;repeticaoRede<2;repeticaoRede++){
+    const ctrl=new AbortController();
+    const abortarExterno=()=>ctrl.abort();
+    signal?.addEventListener("abort",abortarExterno,{once:true});
+    let estourou=false;
+    const timer=setTimeout(()=>{estourou=true;ctrl.abort();},TIMEOUT_CHAMADA_MS);
     try{
-      return c.provedor==="openrouter"
-        ? await chamarOpenRouter(prompt,signal,jsonMode,c.modelo)
-        : await chamarGemini(prompt,signal,jsonMode,c.modelo);
+      const resultado=c.provedor==="openrouter"
+        ? await chamarOpenRouter(prompt,ctrl.signal,jsonMode,c.modelo)
+        : await chamarGemini(prompt,ctrl.signal,jsonMode,c.modelo);
+      if(meuExecId!==execIdAtual)throw new DOMException("Execução substituída","AbortError");
+      return resultado;
     }catch(e){
-      if(e.name==="AbortError")throw e;
+      if(signal?.aborted||meuExecId!==execIdAtual)throw new DOMException("Cancelado","AbortError");
+      if(estourou)e=erroComStatus("Timeout de 90 segundos aguardando "+(c.provedor==="openrouter"?"OpenRouter":"Gemini")+" · "+c.modelo+".",0);
+      else if(e.name==="AbortError")throw e;
       ultimoErro=e;
+      if(e.status===0&&document.visibilityState==="hidden"&&repeticaoRede===0){
+        card("Aguardando você voltar à aba",'<span class="badge amarelo">Pausado</span>',"alerta","<p>A rede caiu com a aba oculta. A esteira espera você voltar e tenta de novo, sem perder o checkpoint.</p>");
+        await esperarAbaVisivel(signal);
+        continue;
+      }
       const temProximo=i<candidatos.length-1;
       if(!temProximo||!statusRetentavel(e.status))throw e;
       const proximo=candidatos[i+1];
       metrica("fallback");
       card("Fallback de modelo: "+ROTULOS_CARGO[cargo],'<span class="badge amarelo">Fallback '+(i+1)+"/2</span>","alerta",
-        "<p>"+esc(c.provedor==="openrouter"?"OpenRouter":"Gemini")+" · "+esc(c.modelo)+" "+(e.status===0?"teve erro de rede":"respondeu "+esc(String(e.status)))+
+        "<p>"+esc(c.provedor==="openrouter"?"OpenRouter":"Gemini")+" · "+esc(c.modelo)+" "+(e.status===0?"teve erro de rede ou timeout":"respondeu "+esc(String(e.status)))+
         ". Tentando "+esc(proximo.provedor==="openrouter"?"OpenRouter":"Gemini")+" · "+esc(proximo.modelo)+".</p>");
+      break;
+    }finally{clearTimeout(timer);signal?.removeEventListener("abort",abortarExterno);}
     }
   }
   throw ultimoErro||new Error("Nenhum modelo respondeu.");
@@ -442,6 +497,384 @@ function finalizarCard(el, titulo, badge, classe, corpoHTML){
   el.innerHTML = "<h3>" + badge + " " + esc(titulo) + "</h3>" + corpoHTML;
 }
 
+/* ---------- Fase 6.3+: tempo estimado e arquivo de cada etapa ---------- */
+/* FUNCOES_PURAS_TEMPO_ARQUIVOS_INICIO */
+function medianaNumeros(valores){
+  const v=(valores||[]).filter(n=>Number.isFinite(n)&&n>0).slice().sort((a,b)=>a-b);
+  if(!v.length)return null;
+  const meio=Math.floor(v.length/2);
+  return v.length%2?v[meio]:(v[meio-1]+v[meio])/2;
+}
+function faixaDeDuracoes(duracoes){
+  const v=(duracoes||[]).filter(n=>Number.isFinite(n)&&n>0);
+  if(!v.length)return null;
+  const med=medianaNumeros(v),min=Math.min(...v),max=Math.max(...v);
+  if(v.length===1)return {min:med*0.5,max:med*1.5,mediana:med,amostras:1};
+  if(v.length===2)return {min:min*0.8,max:max*1.2,mediana:med,amostras:2};
+  return {min:min===max?min*0.8:min,max:min===max?max*1.2:max,mediana:med,amostras:v.length};
+}
+function sanitizarNomeArquivo(nome,fallback){
+  let n=String(nome||"").trim().replace(/\\/g,"/").replace(/^["'`]+|["'`,;:]+$/g,"");
+  n=n.replace(/^[a-zA-Z]:\//,"").replace(/^\/+/,"");
+  const partes=n.split("/").filter(p=>p&&p!=="."&&p!=="..").map(p=>p.replace(/[<>:"|?*\u0000-\u001f]/g,"-").trim()).filter(Boolean);
+  n=partes.join("/");
+  if(!n||n.length>180)n=String(fallback||"arquivo.md");
+  return n;
+}
+function extensaoPorLinguagem(lang){
+  const mapa={javascript:"js",js:"js",typescript:"ts",ts:"ts",python:"py",py:"py",html:"html",css:"css",json:"json",markdown:"md",md:"md",bash:"sh",sh:"sh",shell:"sh",sql:"sql",php:"php",java:"java",c:"c",cpp:"cpp",csharp:"cs",go:"go",rust:"rs",yaml:"yml",yml:"yml",xml:"xml",csv:"csv",text:"txt",txt:"txt"};
+  return mapa[String(lang||"").toLowerCase()]||"txt";
+}
+function nomeArquivoDetectado(info,antes,conteudo,indice){
+  const infoTexto=String(info||"").trim();
+  const daInfo=infoTexto.match(/(?:arquivo|filename|file|path)\s*[:=]\s*([^\s]+)/i)||infoTexto.match(/(?:^|\s)([\wÀ-ÿ.-]+(?:\/[\wÀ-ÿ.-]+)+\.[a-z0-9]{1,12}|[\wÀ-ÿ-]+\.[a-z0-9]{1,12})(?:\s|$)/i);
+  if(daInfo)return sanitizarNomeArquivo(daInfo[1],"trecho-codigo-"+indice+".txt");
+  const primeiras=String(conteudo||"").split("\n").slice(0,4).join("\n");
+  const doConteudo=primeiras.match(/(?:arquivo|filename|file|path)\s*[:=]\s*([^\s*]+)/i);
+  if(doConteudo)return sanitizarNomeArquivo(doConteudo[1],"trecho-codigo-"+indice+".txt");
+  const antesTexto=String(antes||"");
+  const ultimoFence=antesTexto.lastIndexOf("\n```");
+  const trechoAntes=(ultimoFence>=0?antesTexto.slice(ultimoFence+4):antesTexto).slice(-500);
+  const linhas=trechoAntes.split("\n").map(l=>l.trim()).filter(Boolean).slice(-3).reverse();
+  for(const linha of linhas){
+    const m=linha.match(/(?:arquivo|filename|file|path)\s*[:=]\s*`?([^\s`]+)`?/i)||linha.match(/`([\wÀ-ÿ.-]+(?:\/[\wÀ-ÿ.-]+)*\.[a-z0-9]{1,12})`/i)||linha.match(/^#{1,6}\s+([\wÀ-ÿ.-]+(?:\/[\wÀ-ÿ.-]+)*\.[a-z0-9]{1,12})\s*$/i);
+    if(m)return sanitizarNomeArquivo(m[1],"trecho-codigo-"+indice+".txt");
+  }
+  const lang=(infoTexto.split(/\s+/)[0]||"txt").toLowerCase();
+  return "trecho-codigo-"+indice+"."+extensaoPorLinguagem(lang);
+}
+function extrairArquivosCodigoMarkdown(markdown){
+  const texto=String(markdown||"");
+  const arquivos=[];
+  const regex=/```([^\n`]*)\n([\s\S]*?)(?:\n```|$)/g;
+  let m,indice=0;
+  while((m=regex.exec(texto))!==null){
+    const conteudo=m[2].replace(/\n$/,"");
+    if(!conteudo.trim())continue;
+    indice++;
+    arquivos.push({nome:nomeArquivoDetectado(m[1],texto.slice(0,m.index),conteudo,indice),conteudo:conteudo+"\n",descricao:"Arquivo de código detectado dentro da entrega final"});
+  }
+  return arquivos;
+}
+const CRC32_TABELA=(()=>{const t=[];for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0;}return t;})();
+function crc32Bytes(bytes){let c=0xFFFFFFFF;for(let i=0;i<bytes.length;i++)c=CRC32_TABELA[(c^bytes[i])&0xFF]^(c>>>8);return (c^0xFFFFFFFF)>>>0;}
+function criarZipStore(arquivos,data){
+  const encoder=new TextEncoder();
+  const agora=data instanceof Date?data:new Date();
+  const horaDos=((agora.getHours()&31)<<11)|((agora.getMinutes()&63)<<5)|((Math.floor(agora.getSeconds()/2))&31);
+  const dataDos=(((Math.max(1980,agora.getFullYear())-1980)&127)<<9)|(((agora.getMonth()+1)&15)<<5)|(agora.getDate()&31);
+  const partes=[],central=[];
+  let offset=0;
+  (arquivos||[]).forEach((arq)=>{
+    const nomeBytes=encoder.encode(sanitizarNomeArquivo(arq.nome,"arquivo.md"));
+    const dados=typeof arq.conteudo==="string"?encoder.encode(arq.conteudo):new Uint8Array(arq.conteudo||[]);
+    const crc=crc32Bytes(dados);
+    const local=new DataView(new ArrayBuffer(30));
+    local.setUint32(0,0x04034b50,true);local.setUint16(4,20,true);local.setUint16(6,0x0800,true);
+    local.setUint16(8,0,true);local.setUint16(10,horaDos,true);local.setUint16(12,dataDos,true);
+    local.setUint32(14,crc,true);local.setUint32(18,dados.length,true);local.setUint32(22,dados.length,true);
+    local.setUint16(26,nomeBytes.length,true);local.setUint16(28,0,true);
+    partes.push(new Uint8Array(local.buffer),nomeBytes,dados);
+    const cab=new DataView(new ArrayBuffer(46));
+    cab.setUint32(0,0x02014b50,true);cab.setUint16(4,20,true);cab.setUint16(6,20,true);cab.setUint16(8,0x0800,true);
+    cab.setUint16(10,0,true);cab.setUint16(12,horaDos,true);cab.setUint16(14,dataDos,true);
+    cab.setUint32(16,crc,true);cab.setUint32(20,dados.length,true);cab.setUint32(24,dados.length,true);
+    cab.setUint16(28,nomeBytes.length,true);cab.setUint32(42,offset,true);
+    central.push(new Uint8Array(cab.buffer),nomeBytes);
+    offset+=30+nomeBytes.length+dados.length;
+  });
+  const tamanhoCentral=central.reduce((s,p)=>s+p.length,0);
+  const fim=new DataView(new ArrayBuffer(22));
+  fim.setUint32(0,0x06054b50,true);
+  fim.setUint16(8,(arquivos||[]).length,true);fim.setUint16(10,(arquivos||[]).length,true);
+  fim.setUint32(12,tamanhoCentral,true);fim.setUint32(16,offset,true);
+  const todas=[...partes,...central,new Uint8Array(fim.buffer)];
+  const total=todas.reduce((s,p)=>s+p.length,0);
+  const zip=new Uint8Array(total);let pos=0;
+  todas.forEach(p=>{zip.set(p,pos);pos+=p.length;});
+  return zip;
+}
+/* FUNCOES_PURAS_TEMPO_ARQUIVOS_FIM */
+
+const CARGOS_TEMPO=["arquiteto","criador","fiscal","empacotador"];
+const TEMPOS_KEY="esteirai_tempos_etapas";
+let temposMemoria={};
+let tempoExec=null;
+let tempoInterval=null;
+function lerTemposHistorico(){
+  try{const v=JSON.parse(localStorage.getItem(TEMPOS_KEY)||"{}");if(v&&typeof v==="object"&&!Array.isArray(v))temposMemoria=v;}catch(e){}
+  return temposMemoria;
+}
+function registrarDuracaoReal(cargo,ms){
+  if(!CARGOS_TEMPO.includes(cargo)||!Number.isFinite(ms)||ms<=0)return;
+  const hist=lerTemposHistorico();
+  hist[cargo]=[...(Array.isArray(hist[cargo])?hist[cargo]:[]),Math.round(ms)].slice(-12);
+  temposMemoria=hist;
+  try{localStorage.setItem(TEMPOS_KEY,JSON.stringify(hist));}catch(e){}
+}
+function formatarDuracao(ms){
+  if(!Number.isFinite(ms)||ms<0)return "sem base";
+  const seg=Math.round(ms/1000);
+  if(seg<60)return seg+"s";
+  const min=Math.floor(seg/60),resto=seg%60;
+  if(min<60)return min+"min"+(resto?" "+resto+"s":"");
+  const h=Math.floor(min/60),m=min%60;
+  return h+"h"+(m?" "+m+"min":"");
+}
+function formatarFaixa(faixa){
+  if(!faixa)return "sem base ainda";
+  if(Math.abs(faixa.max-faixa.min)<1000)return "cerca de "+formatarDuracao(faixa.mediana||faixa.min);
+  return formatarDuracao(faixa.min)+" a "+formatarDuracao(faixa.max);
+}
+function formatarHoraPrevista(faixaRestante){
+  if(!faixaRestante)return "";
+  const fmt=ms=>new Date(Date.now()+Math.max(0,ms)).toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"});
+  return Math.abs(faixaRestante.max-faixaRestante.min)<60000?fmt(faixaRestante.min):fmt(faixaRestante.min)+" a "+fmt(faixaRestante.max);
+}
+function estimativaCargo(cargo){
+  if(tempoExec?.demo){
+    const base={arquiteto:900,criador:900,fiscal:900,empacotador:800}[cargo];
+    return {min:base,max:base,mediana:base,amostras:0,fonte:"simulação da demo"};
+  }
+  const hist=lerTemposHistorico()[cargo];
+  const faixaHist=faixaDeDuracoes(Array.isArray(hist)?hist:[]);
+  if(faixaHist)return {...faixaHist,fonte:"histórico real deste navegador ("+faixaHist.amostras+" medição"+(faixaHist.amostras>1?"ões":"")+")"};
+  const medidas=tempoExec?CARGOS_TEMPO.flatMap(c=>tempoExec.duracoes[c]||[]):[];
+  const med=medianaNumeros(medidas);
+  if(med)return {min:med*0.5,max:med*2,mediana:med,amostras:medidas.length,fonte:"faixa aproximada pelas etapas já medidas nesta execução"};
+  return null;
+}
+function ocorrenciasRestantesTempo(){
+  if(!tempoExec||tempoExec.status!=="rodando")return {melhor:[],extras:[]};
+  const t=tempoExec.tentativaAtual||1,max=tempoExec.maxTentativas||3;
+  let melhor=[];
+  if(tempoExec.fase==="arquiteto")melhor=["arquiteto","criador","fiscal","empacotador"];
+  else if(tempoExec.fase==="criador")melhor=["criador","fiscal","empacotador"];
+  else if(tempoExec.fase==="fiscal")melhor=["fiscal","empacotador"];
+  else if(tempoExec.fase==="empacotador")melhor=["empacotador"];
+  const ciclosExtras=Math.max(0,max-t);
+  const extras=[];
+  for(let i=0;i<ciclosExtras;i++)extras.push("criador","fiscal");
+  return {melhor,extras};
+}
+function faixaRestanteOcorrencias(ocorrencias){
+  if(!ocorrencias.length)return {min:0,max:0,mediana:0};
+  let min=0,max=0,mediana=0,descontoAplicado=false;
+  for(const cargo of ocorrencias){
+    const faixa=estimativaCargo(cargo);
+    if(!faixa)return null;
+    let desconto=0;
+    if(!descontoAplicado&&tempoExec?.ativa&&tempoExec.etapaAtual===cargo){
+      desconto=Math.max(0,Date.now()-tempoExec.inicioEtapa);
+      descontoAplicado=true;
+    }
+    min+=Math.max(0,faixa.min-desconto);
+    max+=Math.max(0,faixa.max-desconto);
+    mediana+=Math.max(0,faixa.mediana-desconto);
+  }
+  return {min,max,mediana};
+}
+function renderTempo(){
+  const box=$("tempoEtapas"),status=$("tempoStatus"),total=$("tempoTotal");
+  if(!box||!status||!total)return;
+  const rodando=tempoExec?.status==="rodando";
+  const decorrido=tempoExec?Math.max(0,(tempoExec.fim||Date.now())-tempoExec.inicio):0;
+  if(!tempoExec)status.textContent="Sem execução ainda. Estimativas abaixo usam histórico real, se houver.";
+  else if(rodando)status.textContent="Rodando há "+formatarDuracao(decorrido)+(tempoExec.demo?" (demo)":"")+".";
+  else status.textContent="Última execução: "+tempoExec.status+" em "+formatarDuracao(decorrido)+".";
+
+  const {melhor,extras}=ocorrenciasRestantesTempo();
+  box.innerHTML="";
+  CARGOS_TEMPO.forEach(cargo=>{
+    const faixa=estimativaCargo(cargo);
+    const duracoes=tempoExec?.duracoes[cargo]||[];
+    const medido=duracoes.reduce((s,n)=>s+n,0);
+    const ativa=rodando&&tempoExec.ativa&&tempoExec.etapaAtual===cargo;
+    const decorridoEtapa=ativa?Math.max(0,Date.now()-tempoExec.inicioEtapa):0;
+    const reaproveitada=tempoExec?.reaproveitadas?.includes(cargo);
+    let estado="aguardando",classe="";
+    if(ativa){estado="rodando há "+formatarDuracao(decorridoEtapa);classe="ativo";}
+    else if(duracoes.length){estado="concluída em "+formatarDuracao(medido)+(duracoes.length>1?" ("+duracoes.length+" vezes)":"");classe="ok";}
+    else if(reaproveitada){estado="reaproveitada do rascunho salvo";classe="ok";}
+    else if(tempoExec&&tempoExec.status!=="rodando")estado="não executada nesta rodada";
+
+    let restanteTexto="";
+    if(rodando&&melhor.includes(cargo)){
+      const ateCargo=melhor.slice(0,melhor.indexOf(cargo)+1);
+      const faixaAte=faixaRestanteOcorrencias(ateCargo);
+      if(ativa&&faixa&&decorridoEtapa>faixa.max)restanteTexto="Passou da faixa estimada e continua rodando. Sem chute novo até responder.";
+      else if(faixaAte)restanteTexto="Fica pronta em "+formatarFaixa(faixaAte)+" (por volta de "+formatarHoraPrevista(faixaAte)+"), se aprovar neste ciclo.";
+      else restanteTexto="Previsão aparece depois da primeira etapa medida ou com histórico salvo.";
+    }
+    const div=document.createElement("div");
+    div.className="tempoEtapa "+classe;
+    const titulo=document.createElement("b");titulo.textContent=ROTULOS_CARGO[cargo];
+    const linhaEstado=document.createElement("small");linhaEstado.textContent="Estado: "+estado;
+    const linhaEstimativa=document.createElement("small");
+    linhaEstimativa.textContent="Estimativa por vez: "+formatarFaixa(faixa)+(faixa?" · "+faixa.fonte:" · sem histórico real ainda");
+    div.append(titulo,linhaEstado,linhaEstimativa);
+    if(restanteTexto){const linha=document.createElement("small");linha.textContent=restanteTexto;div.appendChild(linha);}
+    box.appendChild(div);
+  });
+
+  if(!tempoExec){
+    const faixas=CARGOS_TEMPO.map(estimativaCargo);
+    total.textContent=faixas.every(Boolean)
+      ? "Total típico de 1 ciclo, pelo histórico: "+formatarFaixa({min:faixas.reduce((s,f)=>s+f.min,0),max:faixas.reduce((s,f)=>s+f.max,0),mediana:faixas.reduce((s,f)=>s+f.mediana,0)})+". Ciclos extras de correção somam Criador + Fiscal de novo."
+      : "Total ainda sem base: rode uma esteira para medir tempos reais neste navegador.";
+    return;
+  }
+  if(!rodando){
+    total.textContent="Tempo total medido: "+formatarDuracao(decorrido)+".";
+    return;
+  }
+  const faixaMelhor=faixaRestanteOcorrencias(melhor);
+  const faixaExtras=faixaRestanteOcorrencias(extras);
+  if(!faixaMelhor){
+    total.textContent="Total: rodando há "+formatarDuracao(decorrido)+". Estimativa do restante aparece após a primeira etapa medida. Cada chamada tem limite de 90s, mas fallback e correções podem somar mais.";
+    return;
+  }
+  const totalMelhor={min:decorrido+faixaMelhor.min,max:decorrido+faixaMelhor.max,mediana:decorrido+faixaMelhor.mediana};
+  let texto="Total estimado se aprovar neste ciclo: "+formatarFaixa(totalMelhor)+" (pronto por volta de "+formatarHoraPrevista(faixaMelhor)+").";
+  if(extras.length&&faixaExtras){
+    const totalPior={min:totalMelhor.min+faixaExtras.min,max:totalMelhor.max+faixaExtras.max,mediana:totalMelhor.mediana+faixaExtras.mediana};
+    texto+=" Se usar todas as tentativas restantes: "+formatarFaixa(totalPior)+".";
+  }
+  total.textContent=texto;
+}
+function iniciarTempoEsteira(opcoes={}){
+  clearInterval(tempoInterval);
+  tempoExec={
+    inicio:Date.now(),fim:null,status:"rodando",demo:Boolean(opcoes.demo),
+    maxTentativas:opcoes.maxTentativas||3,tentativaAtual:opcoes.tentativaInicial||1,
+    fase:"arquiteto",etapaAtual:null,inicioEtapa:null,ativa:false,
+    duracoes:{arquiteto:[],criador:[],fiscal:[],empacotador:[]},reaproveitadas:[]
+  };
+  tempoInterval=setInterval(renderTempo,1000);
+  renderTempo();
+}
+function marcarEtapaTempo(cargo,tentativa){
+  if(!tempoExec||tempoExec.status!=="rodando")return;
+  tempoExec.fase=cargo;tempoExec.etapaAtual=cargo;tempoExec.inicioEtapa=Date.now();tempoExec.ativa=true;
+  if(tentativa)tempoExec.tentativaAtual=tentativa;
+  renderTempo();
+}
+function concluirEtapaTempo(cargo,opcoes={}){
+  if(!tempoExec)return;
+  if(opcoes.reaproveitada&&!tempoExec.reaproveitadas.includes(cargo))tempoExec.reaproveitadas.push(cargo);
+  else if(tempoExec.etapaAtual===cargo&&tempoExec.inicioEtapa){
+    const ms=Math.max(0,Date.now()-tempoExec.inicioEtapa);
+    tempoExec.duracoes[cargo].push(ms);
+    if(!tempoExec.demo)registrarDuracaoReal(cargo,ms);
+  }
+  tempoExec.ativa=false;tempoExec.inicioEtapa=null;
+  if(cargo==="arquiteto")tempoExec.fase="criador";
+  else if(cargo==="criador")tempoExec.fase="fiscal";
+  else if(cargo==="fiscal")tempoExec.fase="empacotador";
+  else if(cargo==="empacotador")tempoExec.fase="fim";
+  renderTempo();
+}
+function finalizarTempoEsteira(status){
+  if(!tempoExec||tempoExec.status!=="rodando")return;
+  if(tempoExec.ativa&&tempoExec.etapaAtual&&tempoExec.inicioEtapa&&status!=="concluída"){
+    const ms=Math.max(0,Date.now()-tempoExec.inicioEtapa);
+    tempoExec.duracoes[tempoExec.etapaAtual].push(ms);
+  }
+  tempoExec.status=status;tempoExec.fim=Date.now();tempoExec.ativa=false;
+  clearInterval(tempoInterval);tempoInterval=null;
+  renderTempo();
+}
+
+/* Artefatos: arquivo de cada etapa, consumido pela próxima e baixável na UI. */
+let artefatosEtapas=[];
+let seqArtefato=0;
+function tamanhoTexto(texto){return new TextEncoder().encode(String(texto||"")).length;}
+function formatarTamanho(bytes){
+  if(bytes<1024)return bytes+" B";
+  if(bytes<1024*1024)return (bytes/1024).toFixed(1).replace(".",",")+" KB";
+  return (bytes/(1024*1024)).toFixed(1).replace(".",",")+" MB";
+}
+function limparArtefatosEtapas(){artefatosEtapas=[];renderArquivosEtapas();}
+function registrarArtefato(nome,conteudo,descricao,cargo){
+  const nomeLimpo=sanitizarNomeArquivo(nome,"arquivo.md");
+  const existente=artefatosEtapas.findIndex(a=>a.nome===nomeLimpo);
+  const artefato={id:existente>=0?artefatosEtapas[existente].id:"artefato-"+(++seqArtefato),nome:nomeLimpo,conteudo:String(conteudo||""),descricao:descricao||"Arquivo da esteira",cargo:cargo||""};
+  if(existente>=0)artefatosEtapas[existente]=artefato;else artefatosEtapas.push(artefato);
+  renderArquivosEtapas();
+  return artefato;
+}
+function baixarBlob(nome,blob){
+  const a=document.createElement("a");
+  a.href=URL.createObjectURL(blob);a.download=sanitizarNomeArquivo(nome,"arquivo.md");
+  document.body.appendChild(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+  metrica("exportacao");
+}
+function baixarArtefato(artefato){
+  const tipo=artefato.nome.endsWith(".json")?"application/json;charset=utf-8":"text/markdown;charset=utf-8";
+  baixarBlob(artefato.nome,new Blob([artefato.conteudo],{type:tipo}));
+}
+function arquivosUnicos(arquivos){
+  const vistos=new Map(),saida=[];
+  (arquivos||[]).forEach(arq=>{
+    let nome=sanitizarNomeArquivo(arq.nome,"arquivo.md");
+    if(vistos.has(nome)){
+      const n=vistos.get(nome)+1;vistos.set(nome,n);
+      const ponto=nome.lastIndexOf(".");
+      nome=ponto>0?nome.slice(0,ponto)+"-"+n+nome.slice(ponto):nome+"-"+n;
+    }else vistos.set(nome,1);
+    saida.push({...arq,nome});
+  });
+  return saida;
+}
+function baixarZipArquivos(arquivos,nomeZip){
+  const unicos=arquivosUnicos(arquivos);
+  if(!unicos.length)return;
+  baixarBlob(nomeZip||"esteirai-pacote-final.zip",new Blob([criarZipStore(unicos)],{type:"application/zip"}));
+}
+function baixarPacoteMdArquivos(arquivos){
+  const unicos=arquivosUnicos(arquivos);
+  if(!unicos.length)return;
+  const pacote=["# Pacote EsteirAI","","Arquivos gerados pela esteira, reunidos em um único Markdown.","","## Índice","",...unicos.map(a=>"- `"+a.nome+"`"),""];
+  unicos.forEach(a=>{pacote.push("---","","## Arquivo: `"+a.nome+"`","",a.conteudo,"");});
+  baixarBlob("esteirai-pacote-unico.md",new Blob([pacote.join("\n")],{type:"text/markdown;charset=utf-8"}));
+}
+function renderListaArquivos(box,arquivos){
+  if(!box)return;
+  box.innerHTML="";
+  if(!arquivos.length){box.innerHTML='<p class="muted">Nenhum arquivo gerado ainda.</p>';return;}
+  arquivosUnicos(arquivos).forEach(arq=>{
+    const item=document.createElement("div");item.className="arquivoItem";
+    const info=document.createElement("div");
+    const nome=document.createElement("b");nome.textContent=arq.nome;
+    const desc=document.createElement("small");desc.textContent=(arq.descricao||"Arquivo da esteira")+" · "+formatarTamanho(tamanhoTexto(arq.conteudo));
+    info.append(nome,desc);
+    const botao=document.createElement("button");botao.type="button";botao.className="btn ghost";botao.textContent="Baixar";
+    botao.onclick=()=>baixarArtefato(arq);
+    item.append(info,botao);box.appendChild(item);
+  });
+}
+function renderArquivosEtapas(){
+  const card=$("arquivosCard"),box=$("arquivosEtapas"),status=$("arquivosStatus");
+  if(!card||!box)return;
+  card.hidden=!artefatosEtapas.length;
+  if(status)status.textContent=artefatosEtapas.length?artefatosEtapas.length+" arquivo(s) pronto(s)":"";
+  renderListaArquivos(box,artefatosEtapas);
+}
+function artefatoCardHTML(artefato){
+  if(!artefato)return "";
+  return '<div class="artefatoCard"><div><b>Arquivo desta etapa: '+esc(artefato.nome)+'</b><small>'+esc(artefato.descricao)+' · '+formatarTamanho(tamanhoTexto(artefato.conteudo))+'</small></div><button type="button" class="btn ghost baixarArtefato" data-artefato-id="'+esc(artefato.id)+'">Baixar '+esc(artefato.nome)+'</button></div>';
+}
+document.addEventListener("click",e=>{
+  const b=e.target.closest(".baixarArtefato");if(!b)return;
+  const artefato=artefatosEtapas.find(a=>a.id===b.dataset.artefatoId);
+  if(artefato)baixarArtefato(artefato);
+});
+$("baixarZipEtapas")?.addEventListener("click",()=>baixarZipArquivos(arquivosFinaisAtuais(),"esteirai-pacote-final.zip"));
+$("baixarPacoteMdEtapas")?.addEventListener("click",()=>baixarPacoteMdArquivos(arquivosFinaisAtuais()));
+renderTempo();renderArquivosEtapas();
+
+
 function validarFiscal(f,quantidadeEsperada){
  if(!f||typeof f!=="object"||Array.isArray(f))throw new Error("Fiscal sem objeto.");
  const nota=Number(f.nota);
@@ -461,7 +894,41 @@ function validarFiscal(f,quantidadeEsperada){
  return {nota:Math.round(nota),aprovado:f.aprovado===true&&nota===100&&todos,checklist,feedback_correcao:feedback};
 }
 /* ---------- Pipeline ---------- */
-$("cancelar").onclick = () => { if (controller) controller.abort(); };
+function acoesRecuperacaoHTML(){
+ return '<div class="row"><button type="button" class="btn ghost acaoTrocarIA">Trocar IA</button><button type="button" class="btn acaoReiniciar">Reiniciar esteira</button>'+(lerCheckpoint()?'<button type="button" class="btn primary acaoRetomar">Retomar de onde parou</button>':"")+"</div>";
+}
+document.addEventListener("click",e=>{
+ if(e.target.closest(".acaoTrocarIA"))document.querySelector(".chaves")?.scrollIntoView({behavior:"smooth"});
+ if(e.target.closest(".acaoReiniciar"))$("iniciar").click();
+ if(e.target.closest(".acaoRetomar"))retomarCheckpoint();
+});
+function liberarBotoesImediato(){$("iniciar").disabled=false;$("demo").disabled=false;$("cancelar").disabled=true;setCiclo(0);}
+$("cancelar").onclick = () => {
+  const eraDemo=demoRodando;
+  execIdAtual++;
+  if(controller)controller.abort();
+  controller=null;
+  liberarWakeLock();
+  finalizarTempoEsteira("cancelada");
+  if(cardAtual)finalizarCard(cardAtual,eraDemo?"Demo interrompida":"Execução interrompida",'<span class="badge amarelo">Parado</span>',"alerta","<p>Spinner encerrado.</p>");
+  liberarBotoesImediato();
+  resetCargos();
+  if(!eraDemo)card("Esteira cancelada pelo usuário",'<span class="badge amarelo">Cancelado</span>',"alerta","<p>Execução interrompida na hora, sem precisar recarregar a página. O checkpoint ficou salvo.</p>"+acoesRecuperacaoHTML());
+};
+function retomarCheckpoint(){
+  const cp=lerCheckpoint();if(!cp)return;
+  $("pedido").value=cp.pedido||"";$("template").value=cp.templateValor||"plano";
+  $("regrasArquiteto").value=cp.regrasLivres||"";$("textoReferencia").value=cp.referenciaTexto||"";
+  if(cp.tentativas)$("tentativas").value=String(cp.tentativas);
+  $("qtdRegras").value=cp.qtdSelecionada?String(cp.qtdSelecionada):"automatico";
+  document.querySelectorAll(".criterioExtra").forEach((el,i)=>el.value=(cp.criteriosExtras||[])[i]||"");
+  retomadaPendente=cp;
+  $("iniciar").click();
+}
+$("retomarCheckpoint")?.addEventListener("click",retomarCheckpoint);
+$("descartarCheckpoint")?.addEventListener("click",()=>{apagarCheckpoint();});
+renderCheckpoint();
+
 
 $("iniciar").onclick = async () => {
   const pedido = $("pedido").value.trim();
@@ -479,17 +946,30 @@ $("iniciar").onclick = async () => {
   const templateNome = $("template").selectedOptions[0].textContent;
   const templateGuia = TEMPLATES[$("template").value];
   metrica("inicio");
+  const retomada=retomadaPendente;retomadaPendente=null;
+  const meuExecId=++execIdAtual;
   controller = new AbortController();
+  ativarWakeLock();
   const signal = controller.signal;
   $("iniciar").disabled = true; $("demo").disabled = true;
   $("cancelar").disabled = false;
   $("entregaCard").hidden = true;
   $("feed").innerHTML = "";
   resetCargos(); setCiclo(0);
+  limparArtefatosEtapas();entregaFinal="";metaAtual=null;
+  iniciarTempoEsteira({maxTentativas,tentativaInicial:retomada?.tentativa||1});
+  if(retomada?.plano)registrarArtefato("plano.md",retomada.plano,"Plano e critérios do Arquiteto, reaproveitado do rascunho salvo","arquiteto");
+  const versaoReaproveitada=(retomada?.etapa==="criador"&&(retomada.tentativa||1)>1)?retomada.tentativa-1:(retomada?.tentativa||1);
+  if(retomada?.entregavel)registrarArtefato("rascunho-v"+versaoReaproveitada+".md",retomada.entregavel,"Rascunho do Criador, reaproveitado do rascunho salvo","criador");
+  if(retomada?.feedback)registrarArtefato("relatorio-fiscal-v"+versaoReaproveitada+".md","# Relatório do Fiscal\n\n- Nota registrada: "+(retomada.nota||0)+"/100\n\n## Correção exigida\n\n"+retomada.feedback+"\n","Relatório do Fiscal reaproveitado do rascunho salvo","fiscal");
+  if(retomada?.etapa==="empacotador"){tempoExec.reaproveitadas.push("criador","fiscal");renderTempo();}
 
+  const baseCheckpoint={pedido,templateValor:$("template").value,criteriosExtras,regrasLivres,referenciaTexto:$("textoReferencia").value,tentativas:maxTentativas,qtdSelecionada};
+  salvarCheckpoint({...baseCheckpoint,etapa:retomada?.etapa||"arquiteto",plano:retomada?.plano||"",qtdRegras:retomada?.qtdRegras||null,entregavel:retomada?.entregavel||"",feedback:retomada?.feedback||"",tentativa:retomada?.tentativa||1,nota:retomada?.nota||0});
   try {
     /* Cargo 1: Arquiteto */
     setCargo("arquiteto", "ativo");
+    marcarEtapaTempo("arquiteto",retomada?.tentativa||1);
     let el = cardExecutando("Arquiteto / PM", "Montando plano e critérios");
     const instrucaoQtd=qtdSelecionada
       ? "Use exatamente "+qtdSelecionada+" critérios, nem mais nem menos."
@@ -504,8 +984,8 @@ $("iniciar").onclick = async () => {
       "2) Exatamente N critérios objetivos e mensuráveis de aprovação, numerados de 1 até N, cada um verificável sem subjetividade. " +
       (criteriosExtras.length?"Incorpore obrigatoriamente estes critérios extras do usuário dentro dos N critérios oficiais, sem criar item além de N: "+criteriosExtras.join(" | ")+". ":"") +
       "Não gere o entregável, só o plano e os critérios.";
-    let plano="",qtdRegras=null,erroArquiteto=null;
-    for(let ra=1;ra<=2;ra++){
+    let plano=retomada?.plano||"",qtdRegras=retomada?.qtdRegras||null,erroArquiteto=null;
+    for(let ra=1;ra<=(plano&&qtdRegras?0:2);ra++){
       try{
         plano=await chamarCargo("arquiteto",promptArquiteto+(ra>1?"\n\nA resposta anterior era inválida. Retorne o plano completo começando com QUANTIDADE_CRITERIOS: N, com N entre 3 e 15"+(qtdSelecionada?" e exatamente "+qtdSelecionada:"")+", seguido de exatamente N critérios numerados.":""),signal);
         qtdRegras=extrairQtdRegras(plano,qtdSelecionada);break;
@@ -513,16 +993,20 @@ $("iniciar").onclick = async () => {
     }
     if(!qtdRegras)throw new Error("Arquiteto não definiu uma quantidade válida de critérios duas vezes. "+(erroArquiteto?.message||""));
     metaBase.qtdRegras=qtdRegras;
-    finalizarCard(el, "Plano + "+qtdRegras+" critérios de aprovação", '<span class="badge">Arquiteto / PM</span>', "", corpoExpansivel(plano));
+    salvarCheckpoint({...baseCheckpoint,etapa:"criador",plano,qtdRegras,tentativa:retomada?.tentativa||1,entregavel:retomada?.entregavel||"",feedback:retomada?.feedback||"",nota:retomada?.nota||0});
+    const artefatoPlano=registrarArtefato("plano.md",plano,"Plano e "+qtdRegras+" critérios do Arquiteto, consumido pelo Criador e pelo Fiscal","arquiteto");
+    concluirEtapaTempo("arquiteto",{reaproveitada:Boolean(retomada?.plano&&retomada?.qtdRegras)});
+    finalizarCard(el, "Plano + "+qtdRegras+" critérios de aprovação", '<span class="badge">Arquiteto / PM</span>', "", corpoExpansivel(plano)+artefatoCardHTML(artefatoPlano));
     setCargo("arquiteto", "ok");
 
-    let entregavel = "", feedback = "", aprovado = false, nota = 0;
-
-    for (let tentativa = 1; tentativa <= maxTentativas; tentativa++){
+    let entregavel = retomada?.entregavel||"", feedback = retomada?.feedback||"", aprovado = retomada?.etapa==="empacotador", nota = retomada?.nota||0;
+    const tentativaInicial=retomada?.tentativa||1;
+    for (let tentativa = tentativaInicial; tentativa <= maxTentativas && !aprovado; tentativa++){
       setCiclo(tentativa);
 
       /* Cargo 2: Criador */
       setCargo("criador", "ativo"); setCargo("fiscal", "");
+      marcarEtapaTempo("criador",tentativa);
       el = cardExecutando("Criador / Executor", tentativa === 1 ? "Gerando entregável" : "Corrigindo (tentativa " + tentativa + ")");
       const promptCriador =
         "Você é o Criador/Executor de uma esteira de IAs. Template: " + templateNome + ". Guia: " + templateGuia +
@@ -533,12 +1017,16 @@ $("iniciar").onclick = async () => {
             "\n\nFEEDBACK EXATO DO FISCAL (corrija tudo, item a item, sem regredir o que já passava):\n" + feedback
           : "") +
         "\n\nGere o entregável COMPLETO em português, pronto para uso, atendendo todos os "+qtdRegras+" critérios. Sem comentários de bastidores.";
-      entregavel = await chamarCargo("criador", promptCriador, signal);
-      finalizarCard(el, "Entregável v" + tentativa, '<span class="badge">Criador / Executor</span>', "", corpoExpansivel(entregavel));
+      if(!(retomada?.etapa==="fiscal"&&tentativa===tentativaInicial&&entregavel))entregavel = await chamarCargo("criador", promptCriador, signal);
+      salvarCheckpoint({...baseCheckpoint,etapa:"fiscal",plano,qtdRegras,tentativa,entregavel,feedback,nota});
+      const artefatoRascunho=registrarArtefato("rascunho-v"+tentativa+".md",entregavel,"Rascunho v"+tentativa+" do Criador, consumido pelo Fiscal","criador");
+      concluirEtapaTempo("criador",{reaproveitada:Boolean(retomada?.etapa==="fiscal"&&tentativa===tentativaInicial&&retomada?.entregavel)});
+      finalizarCard(el, "Entregável v" + tentativa, '<span class="badge">Criador / Executor</span>', "", corpoExpansivel(entregavel)+artefatoCardHTML(artefatoRascunho));
       setCargo("criador", "ok");
 
       /* Cargo 3: Fiscal */
       setCargo("fiscal", "ativo");
+      marcarEtapaTempo("fiscal",tentativa);
       el = cardExecutando("Fiscal / Auditor QA", "Auditando contra os "+qtdRegras+" critérios");
       const promptFiscal=
         "Você é o Fiscal/Auditor QA rigoroso de uma esteira de IAs. Avalie o entregável contra os "+qtdRegras+" critérios do plano. " +
@@ -558,54 +1046,71 @@ $("iniciar").onclick = async () => {
       nota=fiscal.nota;
       aprovado=fiscal.aprovado;
       feedback=fiscal.feedback_correcao;
+      salvarCheckpoint({...baseCheckpoint,etapa:aprovado?"empacotador":(tentativa<maxTentativas?"criador":"limite"),plano,qtdRegras,tentativa:aprovado?tentativa:tentativa+1,entregavel,feedback,nota});
       const checklistHTML = '<ul class="checklist">' + fiscal.checklist.map(i =>
         "<li><span class=\"" + (i.passou ? "passou\">✓" : "falhou\">✗") + "</span> " + esc(i.criterio) +
         "<small>" + esc(i.obs) + "</small></li>").join("") + "</ul>" +
         (feedback && !aprovado ? "<p><b>Correção exigida:</b> " + esc(feedback) + "</p>" : "");
 
+      const relatorioFiscal="# Relatório do Fiscal v"+tentativa+"\n\n- Nota: "+nota+"/100\n- Aprovado: "+(aprovado?"sim":"não")+"\n- Critérios auditados: "+qtdRegras+"\n\n## Checklist\n\n"+fiscal.checklist.map((i,idx)=>(idx+1)+". ["+(i.passou?"x":" ")+"] "+i.criterio+": "+i.obs).join("\n")+"\n\n## Correção exigida\n\n"+(feedback||"Nenhuma. Entrega aprovada.")+"\n";
+      const artefatoFiscal=registrarArtefato("relatorio-fiscal-v"+tentativa+".md",relatorioFiscal,"Relatório e nota "+nota+"/100 do Fiscal, consumido pelo Criador na correção","fiscal");
+      registrarArtefato("nota-fiscal-v"+tentativa+".json",JSON.stringify(fiscal,null,2)+"\n","Nota e checklist do Fiscal em JSON","fiscal");
+      concluirEtapaTempo("fiscal");
+      const checklistComArtefato=checklistHTML+artefatoCardHTML(artefatoFiscal);
       if (aprovado){
-        finalizarCard(el, "APROVADO 100%", '<span class="badge verde">Fiscal / Auditor QA</span> <span class="nota">' + nota + "/100</span>", "aprovado", checklistHTML);
+        finalizarCard(el, "APROVADO 100%", '<span class="badge verde">Fiscal / Auditor QA</span> <span class="nota">' + nota + "/100</span>", "aprovado", checklistComArtefato);
         setCargo("fiscal", "ok");
         break;
       }
       finalizarCard(el, tentativa===maxTentativas?"REPROVADO (Nota "+nota+"/100) - Limite atingido":"REPROVADO (Nota " + nota + "/100) - Devolvido ao Criador",
-        '<span class="badge vermelho">Fiscal / Auditor QA</span> <span class="nota">' + nota + "/100</span>", "reprovado", checklistHTML);
+        '<span class="badge vermelho">Fiscal / Auditor QA</span> <span class="nota">' + nota + "/100</span>", "reprovado", checklistComArtefato);
       setCargo("fiscal", "falhou");
       if (tentativa === maxTentativas){
         card("Limite de tentativas atingido: Intervenção Humana Necessária",
           '<span class="badge amarelo">Alerta</span>', "alerta",
           "<p>Foram " + maxTentativas + " tentativas sem bater 100 (última nota " + nota + "/100). " +
           "A última versão foi liberada abaixo para você revisar e ajustar na mão ou rodar de novo com pedido mais detalhado.</p>");
+        registrarArtefato("entrega-parcial.md",entregavel,"Última versão liberada sem bater 100, para revisão humana","empacotador");
+        finalizarTempoEsteira("limite de tentativas atingido");
         mostrarEntrega(entregavel,{template:templateNome,nota,pedido,criteriosExtras,...metaBase});
+        apagarCheckpoint();
         return;
       }
     }
 
     /* Cargo 4: Empacotador (só com 100) */
     setCargo("empacotador", "ativo");
+    marcarEtapaTempo("empacotador",tempoExec?.tentativaAtual||tentativaInicial);
     el = cardExecutando("Empacotador Final", "Formatando entrega em Markdown");
     const final = await chamarCargo("empacotador",
       "Você é o Empacotador Final. Formate o entregável aprovado abaixo como Markdown profissional e limpo, " +
       "com título, subtítulos, listas e tabelas quando ajudar. Não altere o conteúdo, não adicione comentários de bastidores, " +
       "não mencione critérios nem fiscalização. Entregue só o Markdown final.\n\n" + entregavel, signal);
+    const artefatoFinal=registrarArtefato("entrega-final.md",final,"Entrega final empacotada, pronta para baixar","empacotador");
+    concluirEtapaTempo("empacotador");
+    finalizarTempoEsteira("concluída");
     finalizarCard(el, "Entrega empacotada", '<span class="badge verde">Empacotador Final</span>', "aprovado",
-      "<p>Entrega final pronta na área abaixo. Copie ou baixe o .md.</p>");
+      "<p>Pacote final pronto abaixo: arquivo de cada etapa, entrega final e relatório, para baixar um por um ou tudo junto no ZIP.</p>"+artefatoCardHTML(artefatoFinal));
     setCargo("empacotador", "ok");
-    metrica("aprovado");mostrarEntrega(final,{template:templateNome,nota:100,pedido,criteriosExtras,...metaBase});
+    metrica("aprovado");mostrarEntrega(final,{template:templateNome,nota:100,pedido,criteriosExtras,...metaBase});apagarCheckpoint();
   } catch(e){
+    if(meuExecId!==execIdAtual)return;
     resetCargos();
     if(cardAtual){finalizarCard(cardAtual,e.name==="AbortError"?"Execução interrompida":"Execução falhou",'<span class="badge '+(e.name==="AbortError"?"amarelo":"vermelho")+'">Parado</span>',e.name==="AbortError"?"alerta":"reprovado","<p>Spinner encerrado.</p>");}
     if (e.name === "AbortError"){
-      card("Esteira cancelada pelo usuário", '<span class="badge amarelo">Cancelado</span>', "alerta",
-        "<p>Execução interrompida. Nada foi entregue.</p>");
+      /* card e botoes ja tratados no clique de cancelar */
     } else {
+      finalizarTempoEsteira("com erro");
       $("erro").textContent = e.message;
-      card("Erro na esteira", '<span class="badge vermelho">Erro</span>', "reprovado", "<p>" + esc(e.message) + "</p>");
+      card("Erro na esteira", '<span class="badge vermelho">Erro</span>', "reprovado", "<p>" + esc(e.message) + "</p><p>O checkpoint ficou salvo neste navegador.</p>"+acoesRecuperacaoHTML());
     }
   } finally {
-    $("iniciar").disabled = false; $("demo").disabled = false;
-    $("cancelar").disabled = true;
-    controller = null;
+    if(meuExecId===execIdAtual){
+      $("iniciar").disabled = false; $("demo").disabled = false;
+      $("cancelar").disabled = true;
+      controller = null;
+      liberarWakeLock();
+    }
   }
 };
 
@@ -614,7 +1119,7 @@ const HIST_KEY="esteiraai_historico";
 let historicoMemoria=[];function lerHistorico(){try{const v=JSON.parse(localStorage.getItem(HIST_KEY)||"[]");return Array.isArray(v)?v.slice(0,5):[];}catch(e){return historicoMemoria.slice(0,5);}}
 function salvarHistorico(texto,meta){
   try{
-    const itens=[{id:Date.now(),quando:new Date().toISOString(),templateNome:meta?.template||"Esteira",pedidoTrecho:(meta?.pedido||"").slice(0,80),notaFinal:meta?.nota??null,textoFinal:texto},...lerHistorico()].slice(0,5);historicoMemoria=itens;
+    const itens=[{id:Date.now(),quando:new Date().toISOString(),templateNome:meta?.template||"Esteira",pedidoTrecho:(meta?.pedido||"").slice(0,80),notaFinal:meta?.nota??null,textoFinal:texto,artefatos:artefatosParaSalvar()},...lerHistorico()].slice(0,5);historicoMemoria=itens;
     localStorage.setItem(HIST_KEY,JSON.stringify(itens));
   }catch(e){}
   renderHistorico();
@@ -629,16 +1134,50 @@ function renderHistorico(){
     d.innerHTML="<div><b>"+esc(it.templateNome||it.template||"Esteira")+"</b>"+((it.notaFinal??it.nota)!=null?' · Nota '+esc(String(it.notaFinal??it.nota))+"/100":"")+"<small>"+esc(data)+'</small><span class="histPedido">'+esc(it.pedidoTrecho||"Pedido não registrado")+"</span></div>";
     const acoes=document.createElement("div");acoes.className="histAcoes";
     const b=document.createElement("button");b.type="button";b.className="btn ghost";b.textContent="Abrir";
-    b.onclick=()=>mostrarEntrega(it.textoFinal||it.texto,{template:it.templateNome||it.template,nota:it.notaFinal??it.nota,pedido:it.pedidoTrecho},false);
+    b.onclick=()=>mostrarEntrega(it.textoFinal||it.texto,{template:it.templateNome||it.template,nota:it.notaFinal??it.nota,pedido:it.pedidoTrecho},false,it.artefatos);
     const del=document.createElement("button");del.type="button";del.className="btn ghost";del.textContent="Excluir";
     del.onclick=()=>{const novos=lerHistorico().filter((_,idx)=>idx!==i);historicoMemoria=novos;try{localStorage.setItem(HIST_KEY,JSON.stringify(novos));}catch(e){}renderHistorico();};
     acoes.append(b,del);d.appendChild(acoes);box.appendChild(d);
   });
 }
-function mostrarEntrega(texto,meta,salvar=true){
+function artefatosParaSalvar(){
+  const total=artefatosEtapas.reduce((soma,a)=>soma+a.conteudo.length,0);
+  if(total>600000)return [];
+  return artefatosEtapas.map(a=>({nome:a.nome,conteudo:a.conteudo,descricao:a.descricao,cargo:a.cargo}));
+}
+function gerarRelatorioTexto(){
+  const m=metaAtual||{};
+  const tempos=CARGOS_TEMPO.map(cargo=>{
+    const duracoes=tempoExec?.duracoes[cargo]||[];
+    return "- "+ROTULOS_CARGO[cargo]+": "+(duracoes.length?formatarDuracao(duracoes.reduce((soma,n)=>soma+n,0))+" medido":"não executado ou reaproveitado");
+  });
+  return ["# Relatório EsteirAI","","- Data: "+new Date().toLocaleString("pt-BR"),"- Template: "+(m.template||"Não informado"),"- Nota final: "+(m.nota??"Não informada")+"/100","- Pedido: "+(m.pedido||"Não informado"),"- Critérios extras: "+((m.criteriosExtras||[]).join(" | ")||"Nenhum"),"- Modo: "+(m.modo||"Não informado"),"- Tentativas máximas: "+(m.tentativas||3),"- Quantidade de critérios: "+(m.qtdRegras||"automático"),"- Material de referência: "+(m.temReferencia?"Sim":"Não"),"","## Tempo medido por etapa","",...tempos,"","## Arquivos gerados","",...arquivosFinaisAtuais(false).map(a=>"- `"+a.nome+"`: "+(a.descricao||"Arquivo da esteira")),"","## Entrega final","",entregaFinal,"","Gerado localmente pelo EsteirAI. Nenhum dado foi enviado para servidor de analytics."].join("\n");
+}
+function arquivosFinaisAtuais(incluirRelatorio=true){
+  const arquivos=[...artefatosEtapas];
+  if(entregaFinal){
+    if(!arquivos.some(a=>a.nome==="entrega-final.md"||a.nome==="entrega-parcial.md")){
+      arquivos.push({nome:"entrega-final.md",conteudo:entregaFinal,descricao:"Entrega final pronta para baixar",cargo:"empacotador"});
+    }
+    extrairArquivosCodigoMarkdown(entregaFinal).forEach(a=>{
+      if(a.nome!=="entrega-final.md")arquivos.push(a);
+    });
+    if(incluirRelatorio)arquivos.push({nome:"relatorio-esteirai.md",conteudo:gerarRelatorioTexto(),descricao:"Relatório da execução com tempos e lista de arquivos",cargo:"empacotador"});
+  }
+  return arquivosUnicos(arquivos);
+}
+function mostrarEntrega(texto,meta,salvar=true,artefatosSalvos=null){
   entregaFinal = texto; metaAtual=meta||metaAtual; $("copiado").textContent="";
+  if(Array.isArray(artefatosSalvos)&&artefatosSalvos.length){
+    artefatosEtapas=artefatosSalvos.map(a=>({id:"artefato-"+(++seqArtefato),nome:sanitizarNomeArquivo(a.nome,"arquivo.md"),conteudo:String(a.conteudo||""),descricao:a.descricao||"Arquivo da esteira",cargo:a.cargo||""}));
+    renderArquivosEtapas();
+  }
+  if(!artefatosEtapas.some(a=>a.nome==="entrega-final.md"||a.nome==="entrega-parcial.md")){
+    registrarArtefato("entrega-final.md",texto,"Entrega final pronta para baixar","empacotador");
+  }
   if(salvar)salvarHistorico(texto,meta);
   $("entrega").textContent = texto;
+  renderListaArquivos($("arquivosFinais"),arquivosFinaisAtuais());
   $("entregaCard").hidden = false;
   $("entregaCard").scrollIntoView({ behavior: "smooth" });
 }
@@ -646,20 +1185,11 @@ $("copiar").onclick = async () => {
   try { await navigator.clipboard.writeText(entregaFinal); $("copiado").textContent = "✓ Copiado!"; clearTimeout(timerCopiado); timerCopiado=setTimeout(()=>$("copiado").textContent="",3000); }
   catch(e){ $("copiado").textContent = "Selecione o texto e copie manualmente."; }
 };
-function baixarTexto(nome,texto){const blob=new Blob([texto],{type:"text/markdown;charset=utf-8"});const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=nome;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),1000);metrica("exportacao");}
-$("relatorio").onclick=()=>{
-  const m=metaAtual||{};
-  const rel=["# Relatório EsteirAI","","- Data: "+new Date().toLocaleString("pt-BR"),"- Template: "+(m.template||"Não informado"),"- Nota final: "+(m.nota??"Não informada")+"/100","- Pedido: "+(m.pedido||"Não informado"),"- Critérios extras: "+((m.criteriosExtras||[]).join(" | ")||"Nenhum"),"- Modo: "+(m.modo||"Não informado"),"- Tentativas máximas: "+(m.tentativas||3),"- Quantidade de critérios: "+(m.qtdRegras||"automático"),"- Material de referência: "+(m.temReferencia?"Sim":"Não"),"","## Entrega final","",entregaFinal,"","Gerado localmente pelo EsteirAI. Nenhum dado foi enviado para servidor de analytics."].join("\n");
-  baixarTexto("esteirai-relatorio.md",rel);
-};
-$("baixar").onclick = () => {
-  const blob = new Blob([entregaFinal], { type: "text/markdown;charset=utf-8" });
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(blob);
-  a.download = "esteirai-entrega.md";
-  document.body.appendChild(a); a.click(); a.remove();
-  setTimeout(()=>URL.revokeObjectURL(a.href),1000);metrica("exportacao");
-};
+function baixarTexto(nome,texto){baixarBlob(nome,new Blob([texto],{type:"text/markdown;charset=utf-8"}));}
+$("relatorio").onclick=()=>baixarTexto("relatorio-esteirai.md",gerarRelatorioTexto());
+$("baixar").onclick=()=>baixarTexto("entrega-final.md",entregaFinal);
+$("baixarZip").onclick=()=>baixarZipArquivos(arquivosFinaisAtuais(),"esteirai-pacote-final.zip");
+$("baixarPacoteMd").onclick=()=>baixarPacoteMdArquivos(arquivosFinaisAtuais());
 
 /* ---------- Fase 2: demo, histórico, PDF, Fundador ---------- */
 $("imprimir").onclick=()=>window.print();
@@ -684,7 +1214,7 @@ function renderFavoritos(){
     d.innerHTML="<div><b>⭐ "+esc(it.templateNome||"Esteira")+"</b>"+(it.notaFinal!=null?' · Nota '+esc(String(it.notaFinal))+"/100":"")+"<small>"+esc(data)+'</small><span class="histPedido">'+esc(it.pedidoTrecho||"Pedido não registrado")+"</span></div>";
     const acoes=document.createElement("div");acoes.className="histAcoes";
     const b=document.createElement("button");b.type="button";b.className="btn ghost";b.textContent="Abrir";
-    b.onclick=()=>mostrarEntrega(it.textoFinal,{template:it.templateNome,nota:it.notaFinal,pedido:it.pedidoTrecho},false);
+    b.onclick=()=>mostrarEntrega(it.textoFinal,{template:it.templateNome,nota:it.notaFinal,pedido:it.pedidoTrecho},false,it.artefatos);
     const del=document.createElement("button");del.type="button";del.className="btn ghost";del.textContent="Remover";
     del.onclick=()=>salvarFavoritos(lerFavoritos().filter((_,idx)=>idx!==i));
     acoes.append(b,del);d.appendChild(acoes);box.appendChild(d);
@@ -695,7 +1225,7 @@ $("favoritar").onclick=()=>{
   const itens=lerFavoritos();
   if(itens.some(it=>it.textoFinal===entregaFinal)){$("copiado").textContent="⭐ Já está nos favoritos.";return;}
   const m=metaAtual||{};
-  salvarFavoritos([{id:Date.now(),quando:new Date().toISOString(),templateNome:m.template||"Esteira",pedidoTrecho:(m.pedido||"").slice(0,80),notaFinal:m.nota??null,textoFinal:entregaFinal},...itens]);
+  salvarFavoritos([{id:Date.now(),quando:new Date().toISOString(),templateNome:m.template||"Esteira",pedidoTrecho:(m.pedido||"").slice(0,80),notaFinal:m.nota??null,textoFinal:entregaFinal,artefatos:artefatosParaSalvar()},...itens]);
   metrica("favorito");$("copiado").textContent="⭐ Favoritado!";
 };
 $("limparFavoritos").onclick=()=>salvarFavoritos([]);
@@ -737,39 +1267,48 @@ function checklistDemoHTML(itens,feedback){
  (feedback?"<p><b>Correção exigida:</b> "+esc(feedback)+"</p>":"");
 }
 const espera=(ms,signal)=>new Promise((resolve,reject)=>{const id=setTimeout(resolve,ms);signal?.addEventListener("abort",()=>{clearTimeout(id);reject(new DOMException("Cancelado","AbortError"));},{once:true});});
-let demoRodando=false;
 $("demo").onclick=async()=>{
  if(demoRodando)return;demoRodando=true;metrica("demo");
  $("erro").textContent="";$("feed").innerHTML="";$("entregaCard").hidden=true;
- controller=new AbortController();$("cancelar").disabled=false;$("iniciar").disabled=true;$("demo").disabled=true;resetCargos();setCiclo(0);
+ controller=new AbortController();$("cancelar").disabled=false;$("iniciar").disabled=true;$("demo").disabled=true;resetCargos();setCiclo(0);limparArtefatosEtapas();entregaFinal="";metaAtual=null;iniciarTempoEsteira({demo:true,maxTentativas:3});
  card("MODO DEMO",'<span class="badge amarelo">MODO DEMO</span>',"alerta","<p>Simulação sem chave, template Criar Sistemas: SaaS de agendamento para rede de clínicas, 8 critérios, notas 74, 96 e 100 em 3 ciclos de exemplo. Na esteira real, as tentativas são as que você configurar, de 1 a 5.</p>");
  try{
-  setCargo("arquiteto","ativo");
+  setCargo("arquiteto","ativo");marcarEtapaTempo("arquiteto",1);
   let el=cardExecutando("Arquiteto / PM","Demo: montando plano e critérios do sistema");
   await espera(900,controller.signal);
-  finalizarCard(el,"Demo: plano + 8 critérios de aprovação",'<span class="badge">Arquiteto / PM</span>',"",corpoExpansivel(DEMO.plano));
+  const artefatoPlanoDemo=registrarArtefato("plano.md",DEMO.plano,"Plano e 8 critérios do Arquiteto na demo, consumido pelo Criador e pelo Fiscal","arquiteto");
+  concluirEtapaTempo("arquiteto");
+  finalizarCard(el,"Demo: plano + 8 critérios de aprovação",'<span class="badge">Arquiteto / PM</span>',"",corpoExpansivel(DEMO.plano)+artefatoCardHTML(artefatoPlanoDemo));
   setCargo("arquiteto","ok");
   for(let i=0;i<DEMO.etapas.length;i++){
    const etapa=DEMO.etapas[i],versao=i+1;
-   setCiclo(versao);setCargo("criador","ativo");setCargo("fiscal","");
+   setCiclo(versao);setCargo("criador","ativo");setCargo("fiscal","");marcarEtapaTempo("criador",versao);
    el=cardExecutando("Criador / Executor",versao===1?"Demo: gerando o sistema v1":"Demo: corrigindo o sistema para a v"+versao);
    await espera(900,controller.signal);
-   finalizarCard(el,"Entregável v"+versao,'<span class="badge">Criador / Executor</span>',"",corpoExpansivel(etapa.texto));
-   setCargo("criador","ok");setCargo("fiscal","ativo");
+   const artefatoRascunhoDemo=registrarArtefato("rascunho-v"+versao+".md",etapa.texto,"Rascunho v"+versao+" do Criador na demo, consumido pelo Fiscal","criador");
+   concluirEtapaTempo("criador");
+   finalizarCard(el,"Entregável v"+versao,'<span class="badge">Criador / Executor</span>',"",corpoExpansivel(etapa.texto)+artefatoCardHTML(artefatoRascunhoDemo));
+   setCargo("criador","ok");setCargo("fiscal","ativo");marcarEtapaTempo("fiscal",versao);
    el=cardExecutando("Fiscal / Auditor QA","Demo: auditando a v"+versao+" contra os 8 critérios");
    await espera(900,controller.signal);
+   const relatorioFiscalDemo="# Relatório do Fiscal v"+versao+"\n\n- Nota: "+etapa.nota+"/100\n- Aprovado: "+(etapa.nota===100?"sim":"não")+"\n- Critérios auditados: 8\n\n## Checklist\n\n"+etapa.checklist.map((item,idx)=>(idx+1)+". ["+(item.passou?"x":" ")+"] "+item.criterio+": "+item.obs).join("\n")+"\n\n## Correção exigida\n\n"+(etapa.feedback||"Nenhuma. Entrega aprovada.")+"\n";
+   const artefatoFiscalDemo=registrarArtefato("relatorio-fiscal-v"+versao+".md",relatorioFiscalDemo,"Relatório e nota "+etapa.nota+"/100 do Fiscal na demo","fiscal");
+   registrarArtefato("nota-fiscal-v"+versao+".json",JSON.stringify({nota:etapa.nota,aprovado:etapa.nota===100,checklist:etapa.checklist,feedback_correcao:etapa.feedback},null,2)+"\n","Nota e checklist do Fiscal em JSON na demo","fiscal");
+   concluirEtapaTempo("fiscal");
    if(etapa.nota===100){
-    finalizarCard(el,"APROVADO 100%",'<span class="badge verde">Fiscal / Auditor QA</span> <span class="nota">100/100</span>',"aprovado",checklistDemoHTML(etapa.checklist,""));
+    finalizarCard(el,"APROVADO 100%",'<span class="badge verde">Fiscal / Auditor QA</span> <span class="nota">100/100</span>',"aprovado",checklistDemoHTML(etapa.checklist,"")+artefatoCardHTML(artefatoFiscalDemo));
     setCargo("fiscal","ok");
    }else{
-    finalizarCard(el,"REPROVADO (Nota "+etapa.nota+"/100) - Devolvido ao Criador",'<span class="badge vermelho">Fiscal / Auditor QA</span> <span class="nota">'+etapa.nota+"/100</span>",'reprovado',checklistDemoHTML(etapa.checklist,etapa.feedback));
+    finalizarCard(el,"REPROVADO (Nota "+etapa.nota+"/100) - Devolvido ao Criador",'<span class="badge vermelho">Fiscal / Auditor QA</span> <span class="nota">'+etapa.nota+"/100</span>",'reprovado',checklistDemoHTML(etapa.checklist,etapa.feedback)+artefatoCardHTML(artefatoFiscalDemo));
     setCargo("fiscal","falhou");
    }
   }
-  setCargo("empacotador","ativo");
+  setCargo("empacotador","ativo");marcarEtapaTempo("empacotador",3);
   el=cardExecutando("Empacotador Final","Demo: formatando entrega em Markdown");
   await espera(800,controller.signal);
-  finalizarCard(el,"Entrega empacotada",'<span class="badge verde">Empacotador Final</span>',"aprovado","<p>Demo concluída sem chave e sem gastar cota. Para rodar com seu projeto, conecte o OpenRouter ou cole sua chave Gemini/OpenRouter e aperte Iniciar Esteira.</p>");
+  const artefatoFinalDemo=registrarArtefato("entrega-final.md",DEMO.etapas[2].texto,"Entrega final empacotada na demo, pronta para baixar","empacotador");
+  concluirEtapaTempo("empacotador");finalizarTempoEsteira("concluída");
+  finalizarCard(el,"Entrega empacotada",'<span class="badge verde">Empacotador Final</span>',"aprovado","<p>Demo concluída sem chave e sem gastar cota. Pacote final pronto abaixo, com arquivo de cada etapa para baixar um por um ou tudo junto no ZIP.</p>"+artefatoCardHTML(artefatoFinalDemo));
   setCargo("empacotador","ok");
   metrica("aprovado");mostrarEntrega(DEMO.etapas[2].texto,{template:"Demo Criar Sistemas",nota:100,pedido:"SaaS de agendamento para rede de clínicas",modo:"Demo sem chave",tentativas:3,qtdRegras:8},false);
  }catch(e){resetCargos();if(cardAtual)finalizarCard(cardAtual,"Demo interrompida",'<span class="badge amarelo">MODO DEMO</span>',"alerta","<p>Spinner encerrado.</p>");card("Demo cancelada",'<span class="badge amarelo">MODO DEMO</span>',"alerta","<p>Simulação interrompida.</p>");}finally{demoRodando=false;controller=null;$("cancelar").disabled=true;$("iniciar").disabled=false;$("demo").disabled=false;}

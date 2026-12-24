@@ -75,7 +75,7 @@ footer{text-align:center;color:var(--muted);padding:24px}
 @media(max-width:680px){.planos{grid-template-columns:1fr}}
 @media print{
  body{background:#fff;color:#111}
- .topo,.pipeline,main>*:not(#entregaCard),footer,#entregaCard .row{display:none!important}
+ .topo,.pipeline,main>*:not(#entregaCard),footer,#entregaCard .row,#entregaCard h3,#entregaCard .muted,#arquivosFinais{display:none!important}
  main{padding:0}#entregaCard{border:0;background:#fff;color:#111}
  #entregaCard pre{background:#fff;color:#111;border:0;max-height:none;overflow:visible;white-space:pre-wrap}
 }
@@ -122,3 +122,24 @@ details ol{padding-left:22px}
  .oauthRow .btn{flex:1 1 100%}
  .chaveBox,.plano,.templateBtn,.metrica{padding:12px}
 }
+
+/* Fase 6.3+: tempo por etapa e arquivos de cada etapa */
+.tempoCard,.arquivosCard{margin:14px 0}
+.tempoTopo{display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap}
+.tempoTopo h3{margin:0}
+.tempoEtapas{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:12px}
+.tempoEtapa{border:1px solid var(--borda);border-radius:12px;padding:12px;background:#0B0F19;min-width:0}
+.tempoEtapa b{display:block}
+.tempoEtapa small{color:var(--muted);display:block;overflow-wrap:break-word}
+.tempoEtapa.ativo{border-color:var(--amarelo)}
+.tempoEtapa.ok{border-color:var(--verde)}
+.tempoTotal{font-weight:700;margin:12px 0 0;overflow-wrap:break-word}
+.arquivosLista{display:grid;gap:8px;margin:12px 0}
+.arquivoItem{display:flex;justify-content:space-between;gap:12px;align-items:center;border:1px solid var(--borda);border-radius:12px;padding:10px 12px;background:#0B0F19;flex-wrap:wrap}
+.arquivoItem>div{min-width:0}
+.arquivoItem b{overflow-wrap:anywhere}
+.arquivoItem small{color:var(--muted);display:block;overflow-wrap:break-word}
+.arquivoItem .btn{flex:none}
+.artefatoCard{margin-top:12px;border:1px dashed var(--borda);border-radius:12px;padding:10px 12px;display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap}
+.artefatoCard small{color:var(--muted);display:block}
+@media(max-width:680px){.tempoEtapas{grid-template-columns:minmax(0,1fr)}.arquivoItem .btn,.artefatoCard .btn{flex:1 1 100%}}
